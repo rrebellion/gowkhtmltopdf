@@ -63,6 +63,8 @@ type Font struct {
 	italicAngle   int16
 	capHeight     int16
 	xHeight       int16 // OS/2 sxHeight; 0 when absent
+	cssWeight     int
+	cssWeightSet  bool
 
 	tables  map[string][]byte // name -> raw table bytes (for rebuilding subset)
 	cmap    map[uint32]uint16 // rune -> glyph id
@@ -578,6 +580,19 @@ func (f *Font) Descent() int16 {
 	return f.descender
 }
 
+// LineGap returns the horizontal font's suggested additional line spacing
+// in design units. It is independent of the CSS line-height override.
+func (f *Font) LineGap() int16 {
+	f.ensureParsed()
+
+	table := f.tables["hhea"]
+	if len(table) < 10 {
+		return 0
+	}
+
+	return int16(binary.BigEndian.Uint16(table[8:10])) //nolint:gosec // signed TrueType field
+}
+
 // CapHeight returns the cap height in font units.
 func (f *Font) CapHeight() int16 {
 	f.ensureParsed()
@@ -660,7 +675,23 @@ func (f *Font) PDFBBox() (int, int, int, int) {
 func (f *Font) Bold() bool {
 	f.ensureParsed()
 
+	if f.cssWeightSet {
+		return f.cssWeight >= fontWeightBoldMin
+	}
+
 	return f.macStyle&1 != 0
+}
+
+// SetCSSWeight applies an @font-face font-weight descriptor to this face.
+// Call before registering the font; the descriptor describes CSS matching,
+// even when the font file's internal weight metadata differs.
+func (f *Font) SetCSSWeight(weight int) {
+	if f == nil {
+		return
+	}
+
+	f.cssWeight = weight
+	f.cssWeightSet = true
 }
 
 // Italic reports whether the font declares an italic macStyle.

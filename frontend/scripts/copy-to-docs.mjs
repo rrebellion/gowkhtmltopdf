@@ -9,12 +9,15 @@ const docs = join(frontend, '..', 'docs')
 const docsGoMod = join(docs, 'go.mod')
 const stubGoMod = `// Separate module so docs/ (GitHub Pages build) is not packed into the
 // parent module zip (go install of the CLIs does not need the site).
-module github.com/chinmay-sawant/gowkhtmltopdf/docs
+module github.com/rrebellion/gowkhtmltopdf/docs
 
 go 1.26
 `
 
-const keepGoMod = existsSync(docsGoMod) ? readFileSync(docsGoMod, 'utf8') : stubGoMod
+// Keep existing directives, but use the current fork's module path.
+const keepGoMod = existsSync(docsGoMod)
+  ? readFileSync(docsGoMod, 'utf8').replace(/^module\s+\S+/m, 'module github.com/rrebellion/gowkhtmltopdf/docs')
+  : stubGoMod
 
 rmSync(docs, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
 cpSync(dist, docs, { recursive: true })

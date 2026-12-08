@@ -4,7 +4,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 //nolint:cyclop,funlen,varnamelen,wsl,exhaustive,nlreturn

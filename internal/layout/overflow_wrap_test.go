@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 // Long unbreakable tokens (URLs, paths) must not paint past the content edge.

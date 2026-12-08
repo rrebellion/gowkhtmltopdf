@@ -3,8 +3,8 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // chapterPageName is the named page the inheritance tests reuse.

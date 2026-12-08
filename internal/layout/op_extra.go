@@ -1,6 +1,6 @@
 package layout
 
-import "github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+import "github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 
 // emptyExtra is the shared zero extra for ops that never set a rare payload.
 // Writers must detach before mutating so the singleton stays zero.

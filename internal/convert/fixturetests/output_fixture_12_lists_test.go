@@ -20,21 +20,17 @@ func TestOutputFixture12Lists(t *testing.T) {
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 	bodyColor := [3]float64{34.0 / 255, 34.0 / 255, 34.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Project Kickoff Checklist - Merger Integration",
-		28.346, 799.343, 15, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1,
-		"IT landscape inventory (owners, SLAs, sunset dates).",
-		70.346, 714.663, 9.5, "LiberationSans-Regular", bodyColor)
-	assertOpsTextRun(t, committed, 1, "1.",
-		37.507, 601.502, 10, "LiberationSans-Regular", bodyColor)
+	assertOpsTextRun(t, committed, 1, "Project Kickoff Checklist - Merger Integration", 28.346, 803.926, 12, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(t, committed, 1, "IT landscape inventory (owners, SLAs, sunset dates).", 61.946, 740.999, 7.6, "LiberationSans-Regular", bodyColor)
+	assertOpsTextRun(t, committed, 1, "1.", 35.675, 654.63, 8, "LiberationSans-Regular", bodyColor)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1 page and 1 mediabox",
 			committed.Pages, len(committed.MediaBoxes))
 	}
 
-	if len(committed.Texts) != 50 {
-		t.Errorf("text runs = %d, want 50", len(committed.Texts))
+	if len(committed.Texts) != 49 {
+		t.Errorf("text runs = %d, want 49", len(committed.Texts))
 	}
 
 	if len(committed.Strokes) != 0 {

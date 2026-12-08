@@ -4,7 +4,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 // imageAdjustStyleFor applies one property to a fresh initial style through

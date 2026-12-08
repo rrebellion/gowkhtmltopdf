@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestRasterizeReportsLogicalSizeForSupersampledPNG(t *testing.T) {
+func TestRasterizeReportsPixelSizeForSupersampledPNG(t *testing.T) {
 	t.Parallel()
 
 	src := []byte(
@@ -25,12 +25,15 @@ func TestRasterizeReportsLogicalSizeForSupersampledPNG(t *testing.T) {
 		t.Fatalf("png.Decode: %v", err)
 	}
 
-	if width != 40 || height != 20 {
-		t.Fatalf("logical size = %dx%d, want 40x20", width, height)
+	if width != 160 || height != 80 {
+		t.Fatalf("raster size = %dx%d, want 160x80", width, height)
 	}
 
 	if got := img.Bounds().Size(); got.X != 160 || got.Y != 80 {
 		t.Fatalf("encoded pixel size = %v, want 160x80 supersampled pixels", got)
+	}
+	if got := img.Bounds().Size(); got.X != width || got.Y != height {
+		t.Fatalf("reported size %dx%d differs from encoded size %v", width, height, got)
 	}
 }
 

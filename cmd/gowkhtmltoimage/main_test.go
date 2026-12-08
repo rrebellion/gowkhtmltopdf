@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/cli"
+	"github.com/rrebellion/gowkhtmltopdf/internal/cli"
 )
 
 func TestRunHTMLToPNGUsesExplicitOutput(t *testing.T) {

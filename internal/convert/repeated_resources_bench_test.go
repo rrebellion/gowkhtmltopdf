@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 const repeatedResourceReferencesPerPage = 8

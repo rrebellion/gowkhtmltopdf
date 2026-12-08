@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // copyTestdataTTF copies a known TTF into dir as Custom.ttf for @font-face fixtures.
@@ -140,24 +140,23 @@ func TestFontFaceWOFFEmbed(t *testing.T) {
 	}
 }
 
-func TestFontFaceWOFF2Skipped(t *testing.T) {
+func TestFontFaceWOFF2Embed(t *testing.T) {
 	t.Parallel()
 
-	html := `<html><head><style>
-@font-face { font-family: Custom; src: url(Custom.woff2); }
-body { font-family: Custom, sans-serif; }
-</style></head><body><p>WOFF2 skip</p></body></html>`
-
-	cmd, dir := newCommand(t, html, filepath.Join(t.TempDir(), "out.pdf"))
-	if err := os.WriteFile(filepath.Join(dir, "Custom.woff2"), []byte("wOF2not-real"), 0o600); err != nil {
+	cmd, dir := newCommand(t, fontFaceHTML("Custom.woff2"), filepath.Join(t.TempDir(), "out.pdf"))
+	woff2, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fonts", "LiberationSans-Regular.woff2"))
+	if err != nil {
+		t.Fatalf("read WOFF2 fixture: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Custom.woff2"), woff2, 0o600); err != nil {
 		t.Fatalf("write woff2: %v", err)
 	}
 
 	var log bytes.Buffer
 	data := runPDFWithLog(t, cmd, &log)
 
-	if bytes.Contains(data, []byte("/BaseFont /Custom")) {
-		t.Error("WOFF2 src must not register Custom")
+	if !bytes.Contains(data, []byte("/BaseFont /Custom")) {
+		t.Errorf("expected transformed WOFF2 @font-face embed /BaseFont /Custom; log=%q", log.String())
 	}
 }
 

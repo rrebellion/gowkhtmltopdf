@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // After a float ends, subsequent lines must reclaim full content width
@@ -86,8 +86,10 @@ func TestFloatOrphanTailClearsBelow(t *testing.T) {
 		0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 	}
 
+	// Fix line spacing so the tail stays within the heuristic's clearance
+	// window even when the bundled font's normal metrics change.
 	cssSheet := sheet(t, `
-body { margin: 0; font-size: 10pt; }
+body { margin: 0; font-size: 10pt; line-height: 12pt; }
 p { margin: 0; }
 figure { float: left; width: 100pt; margin: 0 8pt 4pt 0; }
 img { display: block; width: 100pt; height: 120pt; }
@@ -127,8 +129,7 @@ img { display: block; width: 100pt; height: 120pt; }
 
 		return
 	}
-	// Full-width reclaim: left edge near content origin, not stuck at ~108pt
-	// (float width + margin).
+	// The terminal tail should use the full-width line under the float.
 	if tail.X > 25 {
 		t.Fatalf("orphan tail x=%.1f, want full-width under float (~0), not beside float", tail.X)
 	}

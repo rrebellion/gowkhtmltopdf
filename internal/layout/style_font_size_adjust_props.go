@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // applyFontSizeAdjustProps owns font-size-adjust (ex-height number form).

@@ -19,20 +19,17 @@ func TestOutputFixture17CoverAndContent(t *testing.T) {
 
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Annual Report 2024",
-		194.338, 672.717, 22, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 2, "1. Letter to the shareholders",
-		28.346, 787.677, 16, "LiberationSans-Bold", headingBlue)
-	assertOpsStrokeSegment(t, committed, 1,
-		191.423, 630.244, 403.857, 630.244, headingBlue, 3)
+	assertOpsTextRun(t, committed, 1, "Annual Report 2024", 214.998, 703.437, 17.6, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(t, committed, 2, "1. Letter to the shareholders", 28.346, 794.709, 12.8, "LiberationSans-Bold", headingBlue)
+	assertOpsStrokeSegment(t, committed, 1, 191.123, 670.424, 404.157, 670.424, headingBlue, 2.4)
 
 	if committed.Pages != 2 || len(committed.MediaBoxes) != 2 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 2 pages and 2 mediaboxes",
 			committed.Pages, len(committed.MediaBoxes))
 	}
 
-	if len(committed.Texts) != 21 {
-		t.Errorf("text runs = %d, want 21", len(committed.Texts))
+	if len(committed.Texts) != 20 {
+		t.Errorf("text runs = %d, want 20", len(committed.Texts))
 	}
 
 	if len(committed.Strokes) != 3 {

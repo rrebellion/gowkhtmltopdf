@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert/prepare"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert/prepare"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 type buildOptionsCase struct {

@@ -29,7 +29,7 @@ Product design, fidelity tiers, and the support matrix live under
 ## Development setup
 
 ```sh
-git clone https://github.com/chinmay-sawant/gowkhtmltopdf.git
+git clone https://github.com/rrebellion/gowkhtmltopdf.git
 cd gowkhtmltopdf
 make test
 make build
@@ -149,31 +149,47 @@ See [`documentation/samples.md`](documentation/samples.md).
 
 ---
 
-## Cutting a release (multi-platform binaries)
+## Cutting a release (binaries and Python packages)
 
-CI on PRs and ordinary branch pushes does **not** publish binaries. Cross-platform
-artifacts are built only when a **`v*` git tag** is pushed (workflow
+CI on PRs and ordinary branch pushes does **not** publish releases. Release
+assets are built when a **`v*` git tag** is pushed (workflow
 [`.github/workflows/release.yml`](.github/workflows/release.yml)).
 
-1. Bump [`VERSION`](VERSION) to the new semver (for example `0.2.1`).
+1. Align every release stamp listed in [`RELEASE.md`](RELEASE.md), for example
+   `0.3.0`, and pass `make check-versions`.
 2. Move notes under `## Unreleased` in [`CHANGELOG.md`](CHANGELOG.md) into a
    dated section for that version.
-3. Merge the release prep to the default branch.
+3. Merge the release prep to the default branch and wait for successful
+   `ci.yml` checks on that exact commit. The release workflow does not rerun
+   or automatically enforce code CI.
 4. Tag and push (must match `VERSION` exactly, with a `v` prefix):
 
 ```sh
-git tag v0.2.1
-git push origin v0.2.1
+git tag -a v0.3.0 -m "Release 0.3.0"
+git push origin v0.3.0
 ```
 
 The release workflow then:
 
-- Refuses to publish if `VERSION` ≠ tag without the `v` (guards accidental tags)
+- Refuses to publish if `VERSION` differs from the tag without the `v`, or any
+  static CLI/C/Python release stamp differs
+- Does not rerun full CI, lint, golden, race, site, or browser/WASM tests;
+  those belong to `ci.yml` before the tag is pushed
 - Cross-compiles `gowkhtmltopdf` and `gowkhtmltoimage` with `CGO_ENABLED=0` for
   **linux / windows / darwin** × **amd64 / arm64**
 - Stamps `internal/cli.Version` from the tag
-- Creates or updates the GitHub Release for that tag and attaches the binaries
-  plus `SHA256SUMS`
+- Builds the existing WASM assets and Python wheels (Linux x86_64/aarch64,
+  macOS arm64, Windows AMD64), plus the Python source archive
+- Tests installed wheels for ABI/version alignment and a basic PDF conversion
+- Validates the complete asset set and package metadata
+- Publishes all files together with one combined `SHA256SUMS`
+
+The fork does not publish to PyPI. Use GitHub Release files, not
+`pip install gowkhtmltopdf` from the public package index, to install this fork.
+
+For a dry run, select **Actions > release > Run workflow** on the desired
+branch. This builds and checks the same assets but does not publish a release.
+The `release-complete` Actions artifact is available for 14 days.
 
 Creating a GitHub Release in the UI with a **new** `v*` tag also pushes the tag
 and runs the same workflow. The workflow does **not** invent tags on its own.

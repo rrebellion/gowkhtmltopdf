@@ -1,8 +1,8 @@
 package convert
 
 import (
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
 )
 
 // hfGeom is the page geometry of one object, in points. contentW/contentH
@@ -12,6 +12,7 @@ type hfGeom struct {
 	marginTop, marginBottom float64
 	marginLeft, marginRight float64
 	contentW, contentH      float64
+	printerGrid             bool
 	// first is the @page :first margin box. Nil means page 1 uses unnamed or
 	// :right. Size stays unnamed: the writer paints one page size.
 	first *hfPageMargins `exhaustruct:"optional"`
@@ -36,6 +37,11 @@ func (g *hfGeom) recomputeContent() {
 	g.contentW = g.pageW - g.marginLeft - g.marginRight
 	g.contentH = g.pageH - g.marginTop - g.marginBottom
 
+	if g.printerGrid {
+		g.contentW = printerViewport(g.contentW)
+		g.contentH = printerViewport(g.contentH)
+	}
+
 	if g.contentH <= 0 {
 		g.contentH = g.pageH
 	}
@@ -53,12 +59,13 @@ func (g *hfGeom) pageMargins(locPage int) (float64, float64) {
 // pagination, page painting, link annotations, and outlines.
 func paintOptions(geom hfGeom) layout.PaintOptions {
 	opts := layout.PaintOptions{
-		PageWidth:    geom.pageW,
-		PageHeight:   geom.pageH,
-		MarginTop:    geom.marginTop,
-		MarginBottom: geom.marginBottom,
-		MarginLeft:   geom.marginLeft,
-		MarginRight:  geom.marginRight,
+		PageWidth:     geom.pageW,
+		PageHeight:    geom.pageH,
+		MarginTop:     geom.marginTop,
+		MarginBottom:  geom.marginBottom,
+		MarginLeft:    geom.marginLeft,
+		MarginRight:   geom.marginRight,
+		ContentHeight: geom.contentH,
 	}
 
 	opts.First = layoutPageMargins(geom.first)

@@ -9,7 +9,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // TestRunRequestObjectWebImagesFalseDisablesFetch proves RenderObjects feeds

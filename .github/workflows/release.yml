@@ -1,71 +1,71 @@
-# Multi-platform CLI binaries for GitHub Releases.
-#
-# Trigger: push of a v* tag only (never PR / ordinary branch push).
-#   git tag v0.2.0 && git push origin v0.2.0
-#
-# Builds CGO_ENABLED=0 static binaries for Linux / Windows / macOS
-# (amd64 + arm64), stamps Version from the tag, creates/updates the
-# GitHub Release for that tag, and attaches binaries + SHA256SUMS.
+# Build/package checks only; code CI must pass on the tagged commit beforehand.
+# Tag pushes publish one complete release. Manual runs only build/check assets.
 name: release
 
 on:
-  # Intentional releases only. Ordinary branch/PR pushes never build assets.
-  # Cutting a release: bump VERSION + CHANGELOG, commit, then:
-  #   git tag v0.2.0 && git push origin v0.2.0
-  # Creating a GitHub Release in the UI with a new v* tag also pushes the tag
-  # and runs this workflow once.
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: build + attach binaries
+  validate:
+    name: validate release version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check release helpers
+        run: python3 scripts/release_checks_test.py
+      - name: Resolve and check version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver=$(tr -d '[:space:]' < VERSION)
+          if ! printf '%s' "${ver}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'; then
+            echo "Invalid release version: ${ver}" >&2
+            exit 1
+          fi
+          tag="v${ver}"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "${tag}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match VERSION (${ver})" >&2
+            exit 1
+          fi
+          sh scripts/check_versions.sh
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+          echo "version=${ver}" >> "${GITHUB_OUTPUT}"
+
+  build-native:
+    name: CLI and WASM assets
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
           cache: true
-
-      - name: Resolve version from tag
-        id: ver
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          case "${tag}" in
-            v*) ver="${tag#v}" ;;
-            *)
-              echo "tag must look like v0.2.0 (got ${tag})" >&2
-              exit 1
-              ;;
-          esac
-          if ! printf '%s' "${ver}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-].*)?$'; then
-            echo "refusing non-semver-ish version: ${ver}" >&2
-            exit 1
-          fi
-          file_ver=$(tr -d '[:space:]' < VERSION)
-          if [ "${file_ver}" != "${ver}" ]; then
-            echo "VERSION file (${file_ver}) does not match tag version (${ver})" >&2
-            echo "Update VERSION (and CHANGELOG) before tagging." >&2
-            exit 1
-          fi
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-          echo "version=${ver}" >> "${GITHUB_OUTPUT}"
-          echo "Building release ${tag} (version ${ver})"
-
-      - name: Cross-compile matrix
+      - name: Cross-compile existing targets
+        shell: bash
         env:
-          VERSION: ${{ steps.ver.outputs.version }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          ldflags="-s -w -X github.com/chinmay-sawant/gowkhtmltopdf/internal/cli.Version=${VERSION}"
+          ldflags="-s -w -X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=${VERSION}"
           targets=(
             "linux amd64"
             "linux arm64"
@@ -76,50 +76,170 @@ jobs:
           )
           cmds=(gowkhtmltopdf gowkhtmltoimage)
           for t in "${targets[@]}"; do
-            set -- ${t}
-            goos="$1"
-            goarch="$2"
+            read -r goos goarch <<< "${t}"
             ext=""
-            if [ "${goos}" = "windows" ]; then
+            if [ "${goos}" = windows ]; then
               ext=".exe"
             fi
             for cmd in "${cmds[@]}"; do
               out="dist/${cmd}_${VERSION}_${goos}_${goarch}${ext}"
-              echo "→ ${out}"
               CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" \
-              go build -trimpath -ldflags "${ldflags}" \
-                -o "${out}" "./cmd/${cmd}"
+                go build -trimpath -ldflags "${ldflags}" -o "${out}" "./cmd/${cmd}"
             done
           done
-          wasm_out="dist/gowkhtmltopdf_${VERSION}_wasm.wasm"
-          wasm_ldflags="-s -w -X main.wasmVersion=${VERSION}"
-          GOOS=js GOARCH=wasm go build -trimpath -ldflags "${wasm_ldflags}" \
-            -o "${wasm_out}" ./bindings/wasm
-          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" \
-            "dist/wasm_exec_${VERSION}.js"
+          GOOS=js GOARCH=wasm go build -trimpath \
+            -ldflags "-s -w -X main.wasmVersion=${VERSION}" \
+            -o "dist/gowkhtmltopdf_${VERSION}_wasm.wasm" ./bindings/wasm
+          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "dist/wasm_exec_${VERSION}.js"
           cp testdata/wasm/sample.html "dist/wasm_sample_${VERSION}.html"
           cp testdata/wasm/manifest.json "dist/wasm_manifest_${VERSION}.json"
-          (
-            cd dist
-            sha256sum * > SHA256SUMS
-          )
-          ls -la dist
-          # Smoke the host binary stamp (linux/amd64 on the runner).
-          bin="dist/gowkhtmltopdf_${VERSION}_linux_amd64"
-          got=$("${bin}" --version | sed -n 's/^Version:[[:space:]]*//p' | tr -d '[:space:]')
-          echo "linux/amd64 --version → ${got}"
+          got=$("dist/gowkhtmltopdf_${VERSION}_linux_amd64" --version \
+            | sed -n 's/^Version:[[:space:]]*//p' | tr -d '[:space:]')
           test "${got}" = "${VERSION}"
-
-      - name: Upload artifacts to GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: ${{ steps.ver.outputs.tag }}
-          # Create the release when triggered by a tag push; update when
-          # the release already exists (published event or re-run).
+          name: release-input-native
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  build-wheels:
+    name: wheels (${{ matrix.os }}${{ matrix.cibw_arch && format(' {0}', matrix.cibw_arch) || '' }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            cibw_arch: x86_64
+          - os: ubuntu-22.04
+            cibw_arch: aarch64
+          - os: macos-latest
+          - os: windows-latest
+    env:
+      CIBW_TEST_COMMAND: >-
+        python -c "import gowkhtmltopdf as g; assert g.abi_version() == 1;
+        assert g.library_version_string() == g.__version__;
+        assert g.convert_html_to_pdf(b'<h1>Release check</h1>').startswith(b'%PDF-')"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install mingw (Windows)
+        if: runner.os == 'Windows'
+        run: choco install mingw -y --no-progress
+      - name: Set up QEMU (aarch64 emulation)
+        if: matrix.cibw_arch == 'aarch64'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Install cibuildwheel
+        run: python -m pip install "cibuildwheel==2.23.*"
+      - name: Build and test wheels (Linux containers)
+        if: runner.os == 'Linux'
+        env:
+          CIBW_ARCHS_LINUX: ${{ matrix.cibw_arch }}
+        run: python -m cibuildwheel bindings/python --output-dir dist
+      - name: Build and test wheels (macOS/Windows hosts)
+        if: runner.os != 'Linux'
+        env:
+          CIBW_BEFORE_BUILD: bash scripts/build_cshared_for_wheel.sh
+          CIBW_REPAIR_WHEEL_COMMAND: ""
+          CIBW_ARCHS_WINDOWS: AMD64
+        run: python -m cibuildwheel bindings/python --output-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-input-wheels-${{ matrix.os }}-${{ matrix.cibw_arch || 'native' }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  sdist:
+    name: Python source package
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install build
+      - run: python -m build --sdist bindings/python --outdir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-input-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  assemble:
+    name: validate complete assets and checksums
+    needs: [validate, build-native, build-wheels, sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-input-*
+          merge-multiple: true
+          path: dist
+      - run: python -m pip install twine
+      - name: Check package metadata and asset completeness
+        shell: bash
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          pyver=$(python3 -c 'from packaging.version import Version; import os; print(Version(os.environ["VERSION"]))')
+          python3 scripts/check_release_assets.py dist "${VERSION}" "${pyver}"
+          python3 -m twine check --strict dist/*.whl dist/*.tar.gz
+      - name: Generate and verify checksums for every asset
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          LC_ALL=C sha256sum * > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-complete
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  publish:
+    name: publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [validate, assemble]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-complete
+          path: dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.validate.outputs.tag }}
+          name: ${{ needs.validate.outputs.tag }}
           draft: false
-          prerelease: ${{ contains(steps.ver.outputs.version, '-') }}
+          prerelease: ${{ contains(needs.validate.outputs.version, '-') }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: dist/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert/render"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert/render"
 )
 
 type pipeline struct {

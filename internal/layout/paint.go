@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/errs"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/errs"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 var errNilContext = errs.ErrNilContext
@@ -47,10 +47,6 @@ const splitSlackPerCrossing = 2
 // same-band tests, matching nearLayout.
 const layoutCoordEpsilon = 0.01
 
-// maxLatin1Rune gates fake-bold synthesis to Latin text; stroking CJK/Type0
-// outlines creates horizontal streak artifacts.
-const maxLatin1Rune = 0xFF
-
 // fakeBoldStrokeRatio scales the synthesized bold stroke from the font size.
 const fakeBoldStrokeRatio = 0.06
 
@@ -65,6 +61,10 @@ type PaintOptions struct {
 	MarginBottom float64
 	MarginLeft   float64
 	MarginRight  float64
+	// ContentHeight is the layout pagination band, when printer rounding
+	// makes it smaller than PageHeight minus the vertical margins.
+	// Zero keeps the page-minus-margins calculation for existing callers.
+	ContentHeight float64 `exhaustruct:"optional"`
 	// First, when non-nil, is the page-0 margin box from @page :first.
 	First *PageMargins `exhaustruct:"optional"`
 	// Left / Right are @page :left / :right. LTR: page 1 is :right.
@@ -240,6 +240,9 @@ func (opts PaintOptions) validate() error {
 		return fmt.Errorf("%w, got %g x %g",
 			errInvalidPaintPage, opts.PageWidth, opts.PageHeight)
 	}
+	if !finiteNonNegative(opts.ContentHeight) {
+		return errInvalidContentHeight
+	}
 
 	for _, margin := range []struct {
 		name  string
@@ -305,7 +308,10 @@ func PaintContext(ctx context.Context, doc *pdf.Document, res *Result, opts Pain
 		return fmt.Errorf("layout: paint context: %w", err)
 	}
 
-	contentH := opts.PageHeight - opts.MarginTop - opts.MarginBottom
+	contentH := opts.ContentHeight
+	if contentH == 0 {
+		contentH = opts.PageHeight - opts.MarginTop - opts.MarginBottom
+	}
 	if contentH <= 0 {
 		contentH = opts.PageHeight
 	}
@@ -845,8 +851,8 @@ func pdfPaintOpacity(paintOp *Op, includeAlpha bool) float64 {
 	return opacity
 }
 
-// FakeBoldFor reports whether CSS bold should be synthesized for op (Latin
-// only; CJK stroking produces streak artifacts).
+// FakeBoldFor reports whether CSS bold should be synthesized for Latin-1 text.
+// Stroking Unicode Type0 outlines creates horizontal streak artifacts.
 func FakeBoldFor(paintOp *Op) bool {
 	noFakeBold := paintOp != nil && paintOp.opExtra != nil && paintOp.opExtra.NoFakeBold
 	if paintOp == nil || noFakeBold || !paintOp.Bold ||
@@ -855,7 +861,7 @@ func FakeBoldFor(paintOp *Op) bool {
 	}
 
 	for _, r := range paintOp.Text {
-		if r > maxLatin1Rune {
+		if r > 0xFF {
 			return false
 		}
 	}
@@ -1177,6 +1183,12 @@ func drawFill(c *pdf.Content, op *Op, pageIdx int, contentH float64, opts PaintO
 
 //nolint:varnamelen,wsl // PDF path helpers use compact graphics-state names
 func drawMaskedStroke(c *pdf.Content, op *Op, x, y, width float64) {
+	if op.StrokeMask&(op.StrokeMask-1) != 0 {
+		drawJoinedMaskedStroke(c, op, x, y, width)
+
+		return
+	}
+
 	rx, ry := OpRadiiXY(op)
 	if op.StrokeMask&StrokeMaskTop != 0 {
 		roundedTopPath(c, x, y, op.W, op.H, width, rx, ry)
@@ -1519,15 +1531,26 @@ func drawLine(chld *pdf.Content, paintOp *Op, pageIdx int, contentH float64, opt
 
 	chld.SetStrokeColor(strokeR, strokeG, strokeB)
 	chld.SetLineWidth(width)
-	// Square caps project half the stroke past each endpoint so axis-aligned
-	// border sides meet at outer corners (butt caps leave a width/2 notch).
-	const pdfLineCapSquare = 2
-
-	chld.SetLineCap(pdfLineCapSquare)
+	chld.SetLineCap(pdfLineCapForLine(paintOp))
 	chld.MoveTo(xEnd, yEnd)
 	chld.LineTo(xTwo, yTwo)
 	chld.Stroke()
 	chld.SetLineCap(0) // restore PDF default butt for later strokes
+}
+
+const (
+	pdfLineCapButt   = 0
+	pdfLineCapSquare = 2
+)
+
+func pdfLineCapForLine(op *Op) int {
+	// A vertical table divider ends at the cell edge. A square cap would
+	// lengthen it by half its width at both ends.
+	if op != nil && op.W == 0 && op.H != 0 {
+		return pdfLineCapButt
+	}
+
+	return pdfLineCapSquare
 }
 
 func drawText( //nolint:cyclop

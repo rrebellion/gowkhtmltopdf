@@ -13,8 +13,8 @@ import (
 	"testing"
 	"text/template"
 
-	gowkhtmltopdf "github.com/chinmay-sawant/gowkhtmltopdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	gowkhtmltopdf "github.com/rrebellion/gowkhtmltopdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 var libraryBenchmarkPageSizes = []int{ //nolint:gochecknoglobals // fixed benchmark matrix

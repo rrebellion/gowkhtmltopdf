@@ -18,12 +18,16 @@ same pipeline through WebAssembly for inline HTML previews. Direct modules are a
 shaping) and [`tdewolff/canvas`](https://github.com/tdewolff/canvas) (SVG
 rasterization). The product is HTML templates and documents, not Chrome visual parity.
 
-**Status:** **v0.2.6** (current release). The native Document API and explicit
+**Status:** **v0.3.0** (in preparation). The native Document API and explicit
 CLI grammar are now the supported surface. Opt-in PDF 1.7 / 2.0 and PDF/A +
 PDF/UA profiles. **License:** [MIT](LICENSE).
 
 > **Note on `master`:** `master` tracks active development and may be broken
-> at times. For a stable build, use the [latest tagged release](https://github.com/chinmay-sawant/gowkhtmltopdf/releases).
+> at times. For a stable build, use a [tagged release](https://github.com/rrebellion/gowkhtmltopdf/releases).
+
+This fork is maintained at [rrebellion/gowkhtmltopdf](https://github.com/rrebellion/gowkhtmltopdf).
+It is based on [Chinmay Sawant's project](https://github.com/chinmay-sawant/gowkhtmltopdf).
+Version 0.3.0 starts the fork's release line; review behavior changes before upgrading.
 
 ## What it is for
 
@@ -65,7 +69,7 @@ Browser build and preview: [wasm.md](documentation/wasm.md).
 | [documentation/cli.md](documentation/cli.md) | CLI grammar and flags |
 | [documentation/library-api.md](documentation/library-api.md) | Go library API |
 | [documentation/wasm.md](documentation/wasm.md) | Browser WASM conversion and previews |
-| [documentation/python.md](documentation/python.md) | Python bindings: in-process `pip install gowkhtmltopdf` |
+| [documentation/python.md](documentation/python.md) | Python bindings: install the fork's wheel from GitHub Releases |
 | [documentation/MIGRATION-0.2.4.md](documentation/MIGRATION-0.2.4.md) | 0.2.3 library/CLI to the 0.2.4 Document API |
 | [documentation/architecture.md](documentation/architecture.md) | Package map and pipeline |
 | [documentation/architecture/README.md](documentation/architecture/README.md) | Deep-dive architecture notes |

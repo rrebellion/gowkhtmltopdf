@@ -31,6 +31,9 @@ func (e *engine) alignedInlineTop(item *inlineItem, lineY, lineH, baseline float
 	case cssVerticalAlignBottom:
 		return lineY + lineH - item.h
 	default:
+		if item.baseline > 0 && item.baseline < item.h {
+			return baseline - item.baseline
+		}
 		return baseline - item.h - e.scalePt(e.effectiveVerticalAlignShift(item.style))
 	}
 }
@@ -53,7 +56,7 @@ func (e *engine) effectiveVerticalAlignShift(style *ResolvedStyle) float64 {
 	// line-height per CSS spec.
 	if pct := strings.TrimSpace(style.VerticalAlign); strings.HasSuffix(pct, "%") {
 		if percent, ok := parsePercent(pct); ok {
-			lineH := lineHeightOf(style)
+			lineH := e.lineHeightOf(style)
 
 			return lineH * percent / oneHundred
 		}

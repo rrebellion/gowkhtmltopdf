@@ -6,7 +6,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/imageout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/imageout"
 )
 
 // BenchmarkImageAssets measures image-mode conversion with an inline image

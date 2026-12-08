@@ -22,6 +22,9 @@ const (
 	// bandEdgeTolerance keeps a repeated thead starting exactly on the page
 	// boundary from suppressing the previous page bottom seal.
 	bandEdgeTolerance = 0.5
+	// pageBottomEndpointSlack catches collapsed row borders that extend a few
+	// points past the page edge before the vertical segment is split for paint.
+	pageBottomEndpointSlack = 3.0
 	// bandOverlapSlack is the horizontal overlap slack for cluster spans.
 	bandOverlapSlack = 2.0
 	// stripRowAspect is the width/height ratio below which a fill is not
@@ -177,8 +180,8 @@ func sealPageBottomClusters(
 
 		if page > 0 {
 			boundary := pageTop
-			if child.y <= boundary+bandEdgeTolerance {
-				// A collapsed border endpoint can land a fraction past the
+			if child.y <= boundary+pageBottomEndpointSlack {
+				// A collapsed border endpoint can land a little past the
 				// page boundary after row-height rounding. Keep that endpoint
 				// with the page it closes, not with the repeated header page.
 				page--
@@ -188,7 +191,7 @@ func sealPageBottomClusters(
 			}
 		}
 
-		if child.y < pageTop || child.y > pageBot+eps {
+		if child.y < pageTop || child.y > pageBot+math.Max(eps, pageBottomEndpointSlack) {
 			continue
 		}
 

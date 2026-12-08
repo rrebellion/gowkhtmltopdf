@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 const (
@@ -222,11 +222,13 @@ func applyPositionGroup(
 
 	switch prop {
 	case cssVerticalAlignTop:
-		style.Top, style.TopAuto = marginLenAuto(value, fsize, ctx.viewportH)
+		style.Top, style.TopAuto, style.TopPercent = insetLength(value, fsize, ctx.viewportH)
+		style.TopPercentSet = style.TopPercent >= 0
 	case floatRight:
 		style.Right, style.RightAuto = marginLenAuto(value, fsize, ctx.viewportW)
 	case cssVerticalAlignBottom:
-		style.Bottom, style.BottomAuto = marginLenAuto(value, fsize, ctx.viewportH)
+		style.Bottom, style.BottomAuto, style.BottomPercent = insetLength(value, fsize, ctx.viewportH)
+		style.BottomPercentSet = style.BottomPercent >= 0
 	case floatLeft:
 		style.Left, style.LeftAuto = marginLenAuto(value, fsize, ctx.viewportW)
 	default:
@@ -234,6 +236,20 @@ func applyPositionGroup(
 	}
 
 	return true
+}
+
+func insetLength(value string, fsize, viewportH float64) (float64, bool, float64) {
+	if strings.TrimSpace(value) == overflowAuto {
+		return 0, true, -1
+	}
+
+	if percent, unit, ok := css.ParseLength(value); ok && unit == "%" {
+		return 0, false, percent
+	}
+
+	length, auto := marginLenAuto(value, fsize, viewportH)
+
+	return length, auto, -1
 }
 
 // applyFlexGroup handles flex layout props and the gap family.
@@ -769,9 +785,9 @@ func applyMarginVerticalProps(style *ResolvedStyle, prop, value string, fsize, v
 func applyMarginHorizontalProps(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {
 	switch prop {
 	case "margin-right":
-		style.MarginRight, style.MarginRightAuto = marginLenAuto(value, fsize, viewportW)
+		style.setMarginRight(value, fsize, viewportW)
 	case "margin-left":
-		style.MarginLeft, style.MarginLeftAuto = marginLenAuto(value, fsize, viewportW)
+		style.setMarginLeft(value, fsize, viewportW)
 	default:
 		return false
 	}
@@ -893,8 +909,9 @@ func assignLogicalInset(style *ResolvedStyle, prop, value string, fsize, viewpor
 	case cssPropInsetBlock:
 		start, end, parsed := logicalPair(value)
 		if parsed {
-			style.Top, style.TopAuto = marginLenAuto(start, fsize, viewportH)
-			style.Bottom, style.BottomAuto = marginLenAuto(end, fsize, viewportH)
+			style.Top, style.TopAuto, style.TopPercent = insetLength(start, fsize, viewportH)
+			style.Bottom, style.BottomAuto, style.BottomPercent = insetLength(end, fsize, viewportH)
+			style.TopPercentSet, style.BottomPercentSet = style.TopPercent >= 0, style.BottomPercent >= 0
 		}
 	case cssPropInsetInline:
 		start, end, parsed := logicalPair(value)
@@ -903,9 +920,11 @@ func assignLogicalInset(style *ResolvedStyle, prop, value string, fsize, viewpor
 			style.Right, style.RightAuto = marginLenAuto(end, fsize, viewportW)
 		}
 	case "inset-block-start":
-		style.Top, style.TopAuto = marginLenAuto(value, fsize, viewportH)
+		style.Top, style.TopAuto, style.TopPercent = insetLength(value, fsize, viewportH)
+		style.TopPercentSet = style.TopPercent >= 0
 	case "inset-block-end":
-		style.Bottom, style.BottomAuto = marginLenAuto(value, fsize, viewportH)
+		style.Bottom, style.BottomAuto, style.BottomPercent = insetLength(value, fsize, viewportH)
+		style.BottomPercentSet = style.BottomPercent >= 0
 	case "inset-inline-start":
 		style.Left, style.LeftAuto = marginLenAuto(value, fsize, viewportW)
 	case "inset-inline-end":
@@ -932,9 +951,10 @@ func applyInsetShorthand(style *ResolvedStyle, value string, fsize, viewportW, v
 		top, right, bottom, left = val[0], val[1], val[0], val[1]
 	}
 
-	style.Top, style.TopAuto = marginLenAuto(top, fsize, viewportH)
+	style.Top, style.TopAuto, style.TopPercent = insetLength(top, fsize, viewportH)
 	style.Right, style.RightAuto = marginLenAuto(right, fsize, viewportW)
-	style.Bottom, style.BottomAuto = marginLenAuto(bottom, fsize, viewportH)
+	style.Bottom, style.BottomAuto, style.BottomPercent = insetLength(bottom, fsize, viewportH)
+	style.TopPercentSet, style.BottomPercentSet = style.TopPercent >= 0, style.BottomPercent >= 0
 	style.Left, style.LeftAuto = marginLenAuto(left, fsize, viewportW)
 }
 

@@ -600,7 +600,7 @@ func (c *Content) TextShowLanguageFeatures(text, lang, featureSettings string) {
 
 	c.emitTextRuns(splitType0Runs(text, fnt))
 
-	base := strings.TrimSuffix(c.curFont, "_u")
+	base := trimUnicodeFontPrefix(c.curFont)
 	if c.curFont != base {
 		c.SetFont(base, c.curSize)
 	}
@@ -661,12 +661,12 @@ func splitType0Runs(text string, fnt *Font) []textRun {
 // source. Latin fallback may switch curFont to FL; Type0 must still subset
 // the original Unicode face, not FL_u.
 func (c *Content) emitTextRuns(runs []textRun) {
-	base := strings.TrimSuffix(c.curFont, "_u")
+	base := trimUnicodeFontPrefix(c.curFont)
 	size := c.curSize
 
 	for _, runVal := range runs {
 		if runVal.type0 {
-			if c.curFont != base && c.curFont != base+"_u" {
+			if c.curFont != base && c.curFont != unicodeFontName(base) {
 				c.SetFont(base, size)
 			}
 
@@ -818,8 +818,8 @@ func (c *Content) textNeedsType0(s string) bool {
 }
 
 func (c *Content) textShowType0(str string) {
-	base := strings.TrimSuffix(c.curFont, "_u")
-	uname := base + "_u"
+	base := trimUnicodeFontPrefix(c.curFont)
+	uname := unicodeFontName(base)
 
 	if f := c.fontFiles[base]; f != nil {
 		c.UseEmbeddedFont(uname, f)
@@ -847,6 +847,14 @@ func (c *Content) textShowType0(str string) {
 
 	out = append(out, '>', ' ', 'T', 'j', '\n')
 	_, _ = c.buf.Write(out)
+}
+
+// unicodeFontName gives the Type0 sibling a name that does not begin with
+// the simple-font resource name. Some PDF mergers rename resource names with
+// substring replacement, so a suffix-based sibling (for example F0_u) can
+// be corrupted when F0 is renamed.
+func unicodeFontName(base string) string {
+	return "U_" + base
 }
 
 func (c *Content) recordFontRune(name string, rVal rune) {

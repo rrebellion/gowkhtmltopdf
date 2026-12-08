@@ -2,16 +2,18 @@
 package layout
 
 import (
+	"sort"
+	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, posY float64) *box {
 	// flatten row groups into rows; count leading header-group rows
 	rows, headerRows := e.collectTableRows(node)
 	rows = stripEmptyTableRows(rows)
-	headerRows = resolveHeaderRows(rows, headerRows)
+	headerRows = e.resolveHeaderRows(rows, headerRows)
 
 	tableBox := &box{ //nolint:exhaustruct // intentional zero fields
 		node: node, style: e.stylePtr(node), kind: boxKindTable, x: posX, y: posY, headerRows: headerRows,
@@ -24,7 +26,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	if nCols == 0 {
 		return tableBox
 	}
-	// Every placed cell is appended once while measuring rows. Reserve the
+	// Every placed cell is appended once before measuring rows. Reserve the
 	// exact backing array so large tables do not retain geometric-growth
 	// copies of their child pointers.
 	tableBox.children = make([]*box, 0, len(placed)+1)
@@ -85,6 +87,10 @@ func (e *engine) layoutTableGrid(
 	tableBox *box, style ResolvedStyle, rows [][]*html.Node, cellData [][]*box,
 	colW []float64, spacingH, spacingV float64, nCols int, posX, tableY float64,
 ) {
+	for _, cells := range cellData {
+		tableBox.children = append(tableBox.children, cells...)
+	}
+	e.prepareCollapsedCellVerticalBorders(tableBox)
 	padL := e.scalePt(style.PaddingLeft) + e.scalePt(style.BorderLeft.Width)
 	rowHeights, rowTops, curY := e.measureTableRows(
 		tableBox, rows, cellData, colW, spacingH, spacingV, nCols, posX, tableY, padL,
@@ -104,7 +110,10 @@ func (e *engine) layoutTableGrid(
 		})
 	}
 
+	contentX, contentW := e.contentBox(posX, tableBox.w, &style)
+	absCBFrame := e.pushAbsCBFrame(tableBox, style, contentX, contentW, tableY)
 	e.emitTableCells(tableBox, style, posX, tableY, tableHeight, padL, colW, rowTops, rowHeights, cellData)
+	e.finishAbsCBFrame(absCBFrame)
 }
 
 func (e *engine) attachCaption(tableBox *box, capNode *html.Node, tableW, posX, posY float64) *box {
@@ -319,6 +328,7 @@ func (e *engine) emitTableCells(
 					e.emitCell(cell, true)
 				}
 			}
+			e.alignTableRowCellBaselines(cells)
 
 			if rowHeights[rowIdx] > 0.01 {
 				e.emitCollapsedRowGrid(tableBox, rowIdx, rowIdx == lastNonEmpty, xList, rowTops, rowHeights)
@@ -336,6 +346,193 @@ func (e *engine) emitTableCells(
 			e.emitCell(cell, false)
 		}
 	}
+	for _, cells := range cellData {
+		shifted, shift := e.alignTableRowCellBaselines(cells)
+		e.alignFixedAnonymousRowDecorations(tableBox, cells, shifted, shift)
+	}
+}
+
+// alignTableRowCellBaselines aligns each default/baseline cell's first
+// in-flow baseline to the row baseline. Explicit top/middle/bottom alignment
+// remains handled by cellVerticalAlignOffset. The returned cell and delta
+// identify the largest content translation for fixed-row decoration repair.
+func (e *engine) alignTableRowCellBaselines(cells []*box) (*box, float64) {
+	rowBaseline := 0.0
+	for _, cell := range cells {
+		if cell == nil || cell.style.VerticalAlign == cssVerticalAlignTop ||
+			cell.style.VerticalAlign == cssVerticalAlignMiddle ||
+			cell.style.VerticalAlign == cssVerticalAlignBottom {
+			continue
+		}
+		if baseline := tableCellContentBaseline(cell); baseline > rowBaseline {
+			rowBaseline = baseline
+		}
+	}
+	if rowBaseline == 0 {
+		return nil, 0
+	}
+
+	rowShift := 0.0
+	var shifted *box
+	for _, cell := range cells {
+		if cell == nil || cell.contentOpEnd < cell.contentOpStart ||
+			cell.style.VerticalAlign == cssVerticalAlignTop ||
+			cell.style.VerticalAlign == cssVerticalAlignMiddle ||
+			cell.style.VerticalAlign == cssVerticalAlignBottom {
+			continue
+		}
+		baseline := tableCellContentBaseline(cell)
+		if baseline <= 0 || baseline >= rowBaseline {
+			continue
+		}
+		delta := rowBaseline - baseline
+		if delta > rowShift {
+			shifted, rowShift = cell, delta
+		}
+		for i := cell.contentOpStart; i <= cell.contentOpEnd && i < len(e.ops); i++ {
+			op := e.ops[i]
+			if op.Fixed ||
+				(op.Positioned && !e.tableCellHasPositionedAncestor(cell) && !tableCellOpHasStaticAbsolute(cell, i)) ||
+				(tableCellHasOutOfFlowOp(cell, i) && !tableCellOpHasStaticAbsolute(cell, i)) {
+				continue
+			}
+			shiftOpY(&e.ops[i], delta)
+		}
+		for _, child := range cell.children {
+			shiftTableCellDescendantGeometry(child, delta)
+		}
+		if cell.firstBaseline > 0 {
+			cell.firstBaseline += delta
+		}
+		if cell.lastBaseline > 0 {
+			cell.lastBaseline += delta
+		}
+	}
+
+	return shifted, rowShift
+}
+
+func (e *engine) tableCellHasPositionedAncestor(cell *box) bool {
+	if cell == nil || cell.node == nil {
+		return false
+	}
+	for node := cell.node.Parent; node != nil; node = node.Parent {
+		style := e.stylePtr(node)
+		if style != nil && (style.Position == positionAbsolute || style.Position == positionFixed) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func tableCellHasOutOfFlowOp(cell *box, opIndex int) bool {
+	var visit func(*box) bool
+	visit = func(boxNode *box) bool {
+		for _, child := range boxNode.children {
+			if child == nil {
+				continue
+			}
+			if child.style != nil &&
+				(child.style.Position == positionAbsolute || child.style.Position == positionFixed) &&
+				child.opStart <= opIndex && opIndex <= child.opEnd {
+				return true
+			}
+			if visit(child) {
+				return true
+			}
+		}
+
+		return false
+	}
+
+	return cell != nil && visit(cell)
+}
+
+func shiftTableCellDescendantGeometry(boxNode *box, deltaY float64) {
+	if boxNode == nil {
+		return
+	}
+	if boxNode.style != nil &&
+		(boxNode.style.Position == positionAbsolute || boxNode.style.Position == positionFixed) {
+		if boxNode.style.Position == positionFixed || !boxNode.style.TopAuto || !boxNode.style.BottomAuto {
+			return
+		}
+	}
+	boxNode.y += deltaY
+	if boxNode.firstBaseline > 0 {
+		boxNode.firstBaseline += deltaY
+	}
+	if boxNode.lastBaseline > 0 {
+		boxNode.lastBaseline += deltaY
+	}
+	for _, child := range boxNode.children {
+		shiftTableCellDescendantGeometry(child, deltaY)
+	}
+}
+
+func tableCellOpHasStaticAbsolute(cell *box, opIndex int) bool {
+	var visit func(*box) bool
+	visit = func(boxNode *box) bool {
+		for _, child := range boxNode.children {
+			if child == nil {
+				continue
+			}
+			if child.style != nil && child.style.Position == positionAbsolute &&
+				child.style.TopAuto && child.style.BottomAuto &&
+				child.opStart <= opIndex && opIndex <= child.opEnd {
+				return true
+			}
+			if visit(child) {
+				return true
+			}
+		}
+		return false
+	}
+
+	return visit(cell)
+}
+
+func tableCellContentBaseline(cell *box) float64 {
+	if cell.firstBaseline > 0 {
+		return cell.firstBaseline
+	}
+	for _, child := range cell.children {
+		if child == nil {
+			continue
+		}
+		if child.style != nil && (child.style.Display == cssDisplayInlineBlock || child.style.Display == displayInlineFlex) {
+			if child.lastBaseline > 0 {
+				return child.lastBaseline
+			}
+		}
+		if child.firstBaseline > 0 {
+			return child.firstBaseline
+		}
+		if baseline := tableCellDescendantBaseline(child); baseline > 0 {
+			return baseline
+		}
+	}
+	return 0
+}
+
+func tableCellDescendantBaseline(boxNode *box) float64 {
+	if boxNode == nil {
+		return 0
+	}
+	if boxNode.lastBaseline > 0 && boxNode.style != nil &&
+		(boxNode.style.Display == cssDisplayInlineBlock || boxNode.style.Display == displayInlineFlex) {
+		return boxNode.lastBaseline
+	}
+	if boxNode.firstBaseline > 0 {
+		return boxNode.firstBaseline
+	}
+	for _, child := range boxNode.children {
+		if baseline := tableCellDescendantBaseline(child); baseline > 0 {
+			return baseline
+		}
+	}
+	return 0
 }
 
 // tcell is one placed table cell: its source node, grid position and spans.
@@ -354,6 +551,16 @@ func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, int) {
 
 	var collect func(n *html.Node, inHeader bool)
 	collect = func(n *html.Node, inHeader bool) {
+		var implicitCells []*html.Node
+		flushImplicitRow := func() {
+			if len(implicitCells) == 0 {
+				return
+			}
+
+			rows = append(rows, implicitCells)
+			implicitCells = nil
+		}
+
 		for _, child := range n.Children {
 			if child.Type != html.ElementNode {
 				continue
@@ -364,19 +571,46 @@ func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, int) {
 				continue
 			}
 
+			if cstate.Display == displayTableCell ||
+				child.Name == "td" || child.Name == "th" ||
+				legacyFlexTablePart(child, cstate, "td") ||
+				legacyFlexTablePart(child, cstate, "th") {
+				// WebKit's HTML tree builder inserts an implicit <tr> around
+				// direct table cells. The lightweight parser preserves the
+				// source tree, so collect those cells as one anonymous row.
+				implicitCells = append(implicitCells, child)
+
+				continue
+			}
+
+			flushImplicitRow()
+
 			switch {
-			case cstate.Display == displayTableRow:
-				rows = append(rows, rowCellNodes(child, e))
+			case cstate.Display == displayTableRow || child.Name == "tr" || legacyFlexTablePart(child, cstate, "tr"):
+				cells := rowCellNodes(child, e)
+				if len(cells) > 0 {
+					rows = append(rows, cells)
+				}
 
 				if inHeader {
 					headerRows++
 				}
 			case cstate.Display == displayHeaderGroup:
 				collect(child, true)
+			case child.Name == "thead":
+				collect(child, e.opts.Media != "print")
+			case cstate.Display == displayFooterGroup:
+				collect(child, false)
+			case child.Name == "tfoot":
+				collect(child, false)
+			case child.Name == "tbody":
+				collect(child, false)
 			case strings.HasSuffix(cstate.Display, "row-group"):
 				collect(child, false)
 			}
 		}
+
+		flushImplicitRow()
 	}
 	collect(node, false)
 
@@ -388,19 +622,30 @@ func rowCellNodes(tr *html.Node, e *engine) []*html.Node {
 	cells := make([]*html.Node, 0, len(tr.Children))
 
 	for _, cell := range tr.Children {
-		if cell.Type == html.ElementNode && e.stylePtr(cell).Display == displayTableCell {
-			cells = append(cells, cell)
+		if cell.Type == html.ElementNode {
+			cellStyle := e.stylePtr(cell)
+			if cellStyle.Display == displayTableCell || cell.Name == "td" || cell.Name == "th" ||
+				legacyFlexTablePart(cell, cellStyle, "td") ||
+				legacyFlexTablePart(cell, cellStyle, "th") {
+				cells = append(cells, cell)
+			}
 		}
 	}
 
 	return cells
 }
 
-// resolveHeaderRows fixes up the thead-derived header count after empty rows
-// were stripped, falling back to a leading band of <th> cells.
-func resolveHeaderRows(rows [][]*html.Node, headerRows int) int {
+// resolveHeaderRows keeps declared header groups for print. Other media retain
+// the historical fallback that infers a header from a leading band of th cells.
+func (e *engine) resolveHeaderRows(rows [][]*html.Node, headerRows int) int {
 	if headerRows > len(rows) {
 		headerRows = len(rows)
+	}
+	// In print media only a table-header-group repeats. A th in tbody is
+	// a header cell, not a request to clone the whole row on every page.
+	// Keep the historical inferred-header policy for other media.
+	if e.opts.Media == "print" {
+		return headerRows
 	}
 	// If thead contributed only empty rows, fall through to leading-th.
 	if headerRows > 0 {
@@ -545,6 +790,7 @@ func (e *engine) measureTableColumns(
 		colPct[i] = -1
 		colAbs[i] = -1
 	}
+	e.applyColumnElementHints(placed, colPct, colAbs)
 
 	nRows := 0
 	for _, p := range placed {
@@ -563,6 +809,12 @@ func (e *engine) measureTableColumns(
 		cellData[i] = make([]*box, 0, rowCounts[i])
 	}
 
+	type spanConstraint struct {
+		cell *box
+		page tcell
+	}
+
+	var spanConstraints []spanConstraint
 	poll := newCtxPoll(e.ctx)
 	for _, page := range placed {
 		if poll.poll() {
@@ -581,11 +833,84 @@ func (e *engine) measureTableColumns(
 		case page.cSpan == 1:
 			applySingleCellColumn(cell, cstate, colW, colMin, colPct, colAbs, page.col, e, allowHint)
 		case page.cSpan > 1:
-			distributeSpanColumns(cell, page, colW, colMin, nCols)
+			spanConstraints = append(spanConstraints, spanConstraint{cell: cell, page: page})
 		}
 	}
 
+	// Resolve shorter spans first, after single-column requirements are known.
+	// Otherwise a wide span can claim width before narrower constraints have
+	// established the columns they overlap, making the result DOM-order
+	// dependent.
+	sort.SliceStable(spanConstraints, func(i, j int) bool {
+		return spanConstraints[i].page.cSpan < spanConstraints[j].page.cSpan
+	})
+	for _, constraint := range spanConstraints {
+		distributeSpanColumns(constraint.cell, constraint.page, colW, colMin, nCols)
+	}
+
 	return colW, colMin, colPct, colAbs, cellData
+}
+
+func (e *engine) applyColumnElementHints(placed []tcell, colPct, colAbs []float64) {
+	var table *html.Node
+	for _, cell := range placed {
+		if cell.node != nil {
+			table = cell.node
+			for table != nil && table.Name != displayTable {
+				table = table.Parent
+			}
+			break
+		}
+	}
+	if table == nil {
+		return
+	}
+
+	col := 0
+	for _, group := range table.Children {
+		if group.Type != html.ElementNode {
+			continue
+		}
+		switch group.Name {
+		case "col":
+			col = e.applyColumnHint(group, 1, col, colPct, colAbs)
+		case htmlColgroup:
+			directCols := false
+			for _, child := range group.Children {
+				if child.Type == html.ElementNode && child.Name == "col" {
+					directCols = true
+					col = e.applyColumnHint(child, columnSpan(child), col, colPct, colAbs)
+				}
+			}
+			if !directCols {
+				col = e.applyColumnHint(group, columnSpan(group), col, colPct, colAbs)
+			}
+		}
+	}
+}
+
+func (e *engine) applyColumnHint(node *html.Node, span, start int, colPct, colAbs []float64) int {
+	st := e.styleVal(node)
+	if span < 1 {
+		span = 1
+	}
+	for i := 0; i < span && start+i < len(colPct); i++ {
+		switch {
+		case st.WidthPercent >= 0 && colPct[start+i] < 0:
+			colPct[start+i] = st.WidthPercent
+		case st.Width >= 0 && colAbs[start+i] < 0:
+			colAbs[start+i] = e.scalePt(st.Width)
+		}
+	}
+	return start + span
+}
+
+func columnSpan(node *html.Node) int {
+	span, err := strconv.Atoi(strings.TrimSpace(node.Attribute("span")))
+	if err != nil || span < 1 {
+		return 1
+	}
+	return span
 }
 
 // applySingleCellColumn folds one non-spanning cell's width contribution and
@@ -608,30 +933,42 @@ func applySingleCellColumn(
 
 	if allowHint && cstate.Width >= 0 && colAbs[col] < 0 {
 		colAbs[col] = eng.scalePt(cstate.Width)
+		if cstate.BoxSizing != borderBox {
+			// A content-box cell width is the content width; the column must
+			// also reserve the cell's horizontal padding and border.
+			colAbs[col] += cstate.horizontalChrome(eng)
+		}
 	}
 }
 
-// distributeSpanColumns spreads a colspan cell's width evenly across the
-// spanned columns (min floor per col).
+// distributeSpanColumns grows existing columns in proportion to their
+// preferred widths. Equal shares would give a phantom width to an empty
+// trailing column that exists only because another cell spans across it.
 func distributeSpanColumns(cell *box, page tcell, colW, colMin []float64, nCols int) {
-	var sumMax, sumMin float64
-	for k := 0; k < page.cSpan && page.col+k < nCols; k++ {
-		sumMax += colW[page.col+k]
-		sumMin += colMin[page.col+k]
-	}
+	end := min(page.col+page.cSpan, nCols)
+	growSpannedColumns(colW, colW, page.col, end, cell.contentW)
+	growSpannedColumns(colMin, colW, page.col, end, cell.contentMin)
+}
 
-	if cell.contentW > sumMax {
-		extra := (cell.contentW - sumMax) / float64(page.cSpan)
-		for k := 0; k < page.cSpan && page.col+k < nCols; k++ {
-			colW[page.col+k] += extra
-		}
+func growSpannedColumns(widths, weights []float64, start, end int, required float64) {
+	if end <= start {
+		return
 	}
-
-	if cell.contentMin > sumMin {
-		extra := (cell.contentMin - sumMin) / float64(page.cSpan)
-		for k := 0; k < page.cSpan && page.col+k < nCols; k++ {
-			colMin[page.col+k] += extra
+	var used, weight float64
+	for col := start; col < end; col++ {
+		used += widths[col]
+		weight += weights[col]
+	}
+	if required <= used {
+		return
+	}
+	extra := required - used
+	for col := start; col < end; col++ {
+		share := 1 / float64(end-start)
+		if weight > 0 {
+			share = weights[col] / weight
 		}
+		widths[col] += extra * share
 	}
 }
 
@@ -678,8 +1015,9 @@ func (e *engine) measureTableRows(
 			return rowHeights, rowTops, curY
 		}
 
-		rowTops[rowIdx] = posY + curY
-		rowH := e.measureRowCells(tableBox, cells, rowIdx, colW, spacingH, nCols, posX, padL, rowTops)
+		marginTop, marginBottom := legacyFlexRowMargins()
+		rowTops[rowIdx] = posY + curY + marginTop
+		rowH := e.measureRowCells(cells, rowIdx, colW, spacingH, nCols, posX, padL, rowTops)
 		// Collapse rows whose cells have no ink (only padding/borders of empty
 		// th/td). Keep a hairline only when the row has cells that paint
 		// borders in separate-border mode and measured some chrome — pure
@@ -691,8 +1029,8 @@ func (e *engine) measureTableRows(
 
 		rowHeights[rowIdx] = rowH
 
-		if rowH > 0 || spacingV > 0 {
-			curY += rowH + spacingV
+		if rowH > 0 || spacingV > 0 || marginTop > 0 || marginBottom > 0 {
+			curY += marginTop + rowH + marginBottom + spacingV
 		}
 	}
 
@@ -701,8 +1039,9 @@ func (e *engine) measureTableRows(
 	// Recompute tops and assign final cell heights after rowspan growth.
 	curY = e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.BorderTop.Width) + spacingV
 	for rowIdx := range rowHeights {
-		rowTops[rowIdx] = posY + curY
-		curY += rowHeights[rowIdx] + spacingV
+		marginTop, marginBottom := legacyFlexRowMargins()
+		rowTops[rowIdx] = posY + curY + marginTop
+		curY += marginTop + rowHeights[rowIdx] + marginBottom + spacingV
 	}
 
 	assignFinalCellHeights(tableBox, nRows, rowHeights, rowTops, spacingV)
@@ -710,10 +1049,17 @@ func (e *engine) measureTableRows(
 	return rowHeights, rowTops, curY
 }
 
+// legacyFlexRowMargins returns no margins because legacy WebKit keeps
+// display:flex table rows in the table formatting context, where row margins
+// do not create space between rows.
+func legacyFlexRowMargins() (float64, float64) {
+	return 0, 0
+}
+
 // measureRowCells sizes and measures the cells of one row at their final
 // column widths, returning the row height (single-row cells only).
 func (e *engine) measureRowCells(
-	tableBox *box, cells []*box, rowIdx int, colW []float64,
+	cells []*box, rowIdx int, colW []float64,
 	spacing float64, nCols int, posX, padL float64, rowTops []float64,
 ) float64 {
 	rowH := 0.0
@@ -742,8 +1088,6 @@ func (e *engine) measureRowCells(
 		if cell.rowSpan == 1 && cell.contentH > rowH {
 			rowH = cell.contentH
 		}
-
-		tableBox.children = append(tableBox.children, cell)
 	}
 
 	return rowH
@@ -754,14 +1098,19 @@ func (e *engine) measureRowCells(
 //
 //nolint:wsl // table geometry guards intentionally stay adjacent to the scan
 func growRowspanRows(tableBox *box, nRows int, rowHeights []float64, spacing float64) {
+	var spanning []*box
 	for _, cell := range tableBox.children {
-		if cell.kind != boxKindCell {
-			continue
+		if cell.kind == boxKindCell && cell.rowSpan > 1 {
+			spanning = append(spanning, cell)
 		}
-		if cell.rowSpan <= 1 {
-			continue
-		}
-
+	}
+	// A shorter span can enlarge a row inside a longer one. Resolve cells in
+	// ending-row order so the longer span sees that growth before adding more.
+	sort.SliceStable(spanning, func(i, j int) bool {
+		return min(spanning[i].row+spanning[i].rowSpan, nRows) <
+			min(spanning[j].row+spanning[j].rowSpan, nRows)
+	})
+	for _, cell := range spanning {
 		start := cell.row
 		if start < 0 {
 			continue
@@ -780,11 +1129,10 @@ func growRowspanRows(tableBox *box, nRows int, rowHeights []float64, spacing flo
 			}
 		}
 
-		if cell.contentH > sum {
-			extra := (cell.contentH - sum) / float64(end-start)
-			for rowIdx := start; rowIdx < end; rowIdx++ {
-				rowHeights[rowIdx] += extra
-			}
+		if end > start && cell.contentH > sum {
+			// WebKit resolves a spanning cell when its last row is reached.
+			// Earlier row boundaries keep their content-driven positions.
+			rowHeights[end-1] += cell.contentH - sum
 		}
 	}
 }
@@ -894,12 +1242,19 @@ func gridColumnEdges(left float64, colW []float64) []float64 {
 // emitGridTopEdges strokes the row's top edge, skipping rowspan
 // continuations so a multi-row cell is not bisected mid-table.
 func emitGridTopEdges(stroke *rowGridStroker, tableBox *box, rowIdx int, xList []float64, yStart float64) {
+	groupTop, hasGroupTop := stroke.e.tableRowGroupTopBorder(tableBox, rowIdx)
 	for cidx := range len(xList) - 1 {
 		if rowIdx > 0 && rowspanCovers(tableBox, rowIdx-1, rowIdx, cidx) {
 			continue
 		}
 
-		if side, ok := horizontalTableBorder(tableBox, rowIdx, cidx); ok {
+		side, ok := horizontalTableBorder(tableBox, rowIdx, cidx)
+		if hasGroupTop {
+			// Cells win exact ties over row groups.
+			side = resolveBorderConflict(groupTop, side)
+			ok = borderVisible(side)
+		}
+		if ok {
 			stroke.hline(xList[cidx], xList[cidx+1], yStart, side)
 		}
 	}
@@ -945,13 +1300,13 @@ func (s *rowGridStroker) hline(x0, x1, yy float64, side border) {
 
 	if !s.batch {
 		s.e.emitBorderLine(x0, yy, x1-x0, 0,
-			s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+			s.e.scalePt(borderPaint(side)), side.Style, side.Color[0], side.Color[1], side.Color[2])
 
 		return
 	}
 
 	s.segs = appendBorderLineSegments(s.segs, x0, yy, x1-x0, 0,
-		s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+		s.e.scalePt(borderPaint(side)), side.Style, side.Color[0], side.Color[1], side.Color[2])
 }
 
 func (s *rowGridStroker) vline(xx, ya, yb float64, side border) {
@@ -961,13 +1316,13 @@ func (s *rowGridStroker) vline(xx, ya, yb float64, side border) {
 
 	if !s.batch {
 		s.e.emitBorderLine(xx, ya, 0, yb-ya,
-			s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+			s.e.scalePt(borderPaint(side)), side.Style, side.Color[0], side.Color[1], side.Color[2])
 
 		return
 	}
 
 	s.segs = appendBorderLineSegments(s.segs, xx, ya, 0, yb-ya,
-		s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+		s.e.scalePt(borderPaint(side)), side.Style, side.Color[0], side.Color[1], side.Color[2])
 }
 
 func borderVisible(side border) bool {
@@ -1004,8 +1359,8 @@ func resolveBorderConflict(firstBorder, secondBorder border) border {
 		return resolveOneVisibleBorder(firstBorder, secondBorder, firstVisible, secondVisible)
 	}
 
-	if firstBorder.Width != secondBorder.Width {
-		if firstBorder.Width > secondBorder.Width {
+	if borderPaint(firstBorder) != borderPaint(secondBorder) {
+		if borderPaint(firstBorder) > borderPaint(secondBorder) {
 			return firstBorder
 		}
 
@@ -1041,8 +1396,9 @@ func resolveOneVisibleBorder(firstBorder, secondBorder border, firstVisible, sec
 //nolint:cyclop,dupl // horizontal and vertical border scanning are symmetric axis routines
 func horizontalTableBorder(tableBox *box, boundary, col int) (border, bool) {
 	var (
-		best  border
-		found bool
+		best             border
+		bestFromUpperRow bool
+		found            bool
 	)
 
 	for _, cell := range tableBox.children {
@@ -1057,23 +1413,51 @@ func horizontalTableBorder(tableBox *box, boundary, col int) (border, bool) {
 		if cell.row == boundary && borderVisible(cell.style.BorderTop) {
 			if !found {
 				best = cell.style.BorderTop
+				bestFromUpperRow = false
 				found = true
 			} else {
-				best = resolveBorderConflict(best, cell.style.BorderTop)
+				best, bestFromUpperRow = resolveHorizontalBorderConflict(
+					best, bestFromUpperRow, cell.style.BorderTop, false,
+				)
 			}
 		}
 
 		if cell.row+cell.rowSpan == boundary && borderVisible(cell.style.BorderBottom) {
 			if !found {
 				best = cell.style.BorderBottom
+				bestFromUpperRow = true
 				found = true
 			} else {
-				best = resolveBorderConflict(best, cell.style.BorderBottom)
+				best, bestFromUpperRow = resolveHorizontalBorderConflict(
+					best, bestFromUpperRow, cell.style.BorderBottom, true,
+				)
 			}
 		}
 	}
 
 	return best, found && borderVisible(best)
+}
+
+// resolveHorizontalBorderConflict keeps the upper row's bottom edge on an
+// otherwise exact tie, rather than letting row traversal order decide.
+func resolveHorizontalBorderConflict(
+	current border, currentFromUpperRow bool, candidate border, candidateFromUpperRow bool,
+) (border, bool) {
+	resolved := resolveBorderConflict(current, candidate)
+	if borderPaint(current) == borderPaint(candidate) && current.Style == candidate.Style {
+		if currentFromUpperRow {
+			return current, true
+		}
+		if candidateFromUpperRow {
+			return candidate, true
+		}
+	}
+
+	if resolved == current {
+		return current, currentFromUpperRow
+	}
+
+	return resolved, candidateFromUpperRow
 }
 
 //nolint:cyclop,dupl // horizontal and vertical border scanning are symmetric axis routines
@@ -1240,7 +1624,11 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	// Preserve the caller's noEmit flag. Nested tables call this during an
 	// outer measure pass; restoring false mid-measure leaked ops at wrong
 	// positions (fixture-10 nested table borders/text).
-	boxNode.contentH = e.layoutCell(boxNode.node, *boxNode.style, width)
+	boxNode.contentH = e.layoutCell(boxNode.node, cellVerticalBorderStyle(boxNode), width)
+	// CSS margins belong to the cell's in-flow child positioning, not to the
+	// cell's own border box. layoutCell already accounts for the child's
+	// collapsed margins in its flow cursor; do not let the cell's outer
+	// vertical margins inflate the table row a second time.
 	e.noEmit = was
 }
 
@@ -1256,7 +1644,8 @@ func (e *engine) cellBG(cell *box) (float64, float64, float64, float64, bool) {
 
 	if cell.node != nil && cell.node.Parent != nil {
 		ps := e.stylePtr(cell.node.Parent)
-		if ps.Display == displayTableRow && ps.BGColor[3] > 0 {
+		if (ps.Display == displayTableRow || legacyFlexTablePart(cell.node.Parent, ps, "tr")) &&
+			ps.BGColor[3] > 0 {
 			return ps.BGColor[0], ps.BGColor[1], ps.BGColor[2], ps.BGColor[3], true
 		}
 	}
@@ -1268,7 +1657,7 @@ func (e *engine) cellBG(cell *box) (float64, float64, float64, float64, bool) {
 // skipBorders is set for border-collapse tables whose grid is stroked once
 // by the parent table (avoids doubled/gapped per-cell edges).
 func (e *engine) emitCell(cell *box, skipBorders bool) {
-	sty := *cell.style
+	sty := cellVerticalBorderStyle(cell)
 	start := len(e.ops)
 
 	hideEmpty := isEmptyCellHidden(e, cell, sty)
@@ -1287,7 +1676,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 	}
 
 	contentStart := len(e.ops)
-	curX, contentW := e.contentBox(cell.x, cell.w, &sty)
+	curX, contentW := e.legacyFlexCellContentBox(cell.node, &sty, cell.x, cell.w)
 	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.BorderTop.Width)
 	curY = cellVerticalAlignOffset(cell, curY)
 	// flowChildren advances cy; cell content is rooted at absolute canvas y
@@ -1300,7 +1689,11 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 	}
 
 	enclose := e.pushBFCFloats(sty, curX, contentW)
+	absCBFrame := e.pushAbsCBFrame(cell, sty, curX, contentW, cell.y)
 	_ = e.flowChildren(cell, cell.node.Children, sty, contentW, curX, 0, curY)
+	e.finishAbsCBFrame(absCBFrame)
+	cell.contentOpStart = contentStart
+	cell.contentOpEnd = len(e.ops) - 1
 
 	if enclose && e.bfcFloats != nil {
 		// Cell border box already sized; floats are clipped to the cell BFC.
@@ -1315,7 +1708,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 	// the padding edge (fixture-60 row 14 truncation). Transformed ink is
 	// clipped to the border box so rotate/translate cannot cross into the
 	// neighboring column (fixture-60 -webkit-transform effect cell).
-	pad := e.paddingBoxOf(cell)
+	pad := e.paddingBoxRect(cell.x, cell.y, cell.w, cell.height, sty)
 	cellClip := clipRect{x: cell.x, y: cell.y, w: cell.w, h: cell.height}
 
 	for i := contentStart; i < len(e.ops); i++ {

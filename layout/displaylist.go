@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/imageout"
-	ilayout "github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pubstate"
+	"github.com/rrebellion/gowkhtmltopdf/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/imageout"
+	ilayout "github.com/rrebellion/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pubstate"
 )
 
 // DisplayOp is one display-list operation. It is the internal Op under an

@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/andybalholm/brotli"
+	tdewolfffont "github.com/tdewolff/font"
 )
 
 const (
@@ -35,7 +36,6 @@ var (
 	errWOFF2BadDirectory  = errors.New("fonts: woff2 bad table directory")
 	errWOFF2SFNTTooLarge  = errors.New("fonts: woff2 reconstructed SFNT too large")
 	errWOFF2BadTable      = errors.New("fonts: woff2 table empty or too large")
-	errWOFF2Transform     = errors.New("fonts: woff2 transformed glyf/loca/hmtx unsupported (null transform only)")
 	errWOFF2CFF           = errors.New("fonts: woff2 CFF/OTTO not supported (TrueType outlines only)")
 	errWOFF2Length        = errors.New("fonts: woff2 brotli output length mismatch")
 )
@@ -57,8 +57,13 @@ var woff2KnownTags = [woff2TagMask]string{
 // woff2Table is one WOFF2 table directory entry. Only untransformed tables
 // reach the assembler, so the stored length equals origLength.
 type woff2Table struct {
-	tag        string
-	origLength uint32
+	tag                   string
+	flags                 byte
+	origLength            uint32
+	transformLength       uint32
+	transformed           bool
+	transformLengthOffset int
+	transformLengthSize   int
 }
 
 // decodeWOFF2Header validates the fixed WOFF2 header and returns the flavor,
@@ -90,10 +95,9 @@ func decodeWOFF2Header(data []byte) (uint32, int, uint32, error) {
 	return flavor, numTables, binary.BigEndian.Uint32(data[20:24]), nil
 }
 
-// DecodeWOFF2 reconstructs a WOFF2 file into SFNT bytes. The glyf/loca/hmtx
-// transforms are not implemented: files whose glyf, loca, or hmtx table
-// carries a transform are rejected with errWOFF2Transform, so only
-// null-transform fonts decode. CFF/OTTO flavor is rejected like the WOFF1 path.
+// DecodeWOFF2 reconstructs a WOFF2 file into SFNT bytes. The local decoder
+// handles null transforms; transformed glyf/loca/hmtx tables use the existing
+// tdewolff decoder after local size and directory validation.
 func DecodeWOFF2(data []byte) ([]byte, error) {
 	flavor, numTables, compressedSize, err := decodeWOFF2Header(data)
 	if err != nil {
@@ -105,13 +109,52 @@ func DecodeWOFF2(data []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	if transformed {
-		return nil, errWOFF2Transform
-	}
-
 	compressedLen := int(compressedSize)
 	if compressedLen > len(data)-dataOff {
 		return nil, errWOFF2TooShort
+	}
+
+	if transformed {
+		normalized, err := normalizeWOFF2GlyfTail(data, tables, dataOff, compressedLen)
+		if err != nil {
+			return nil, err
+		}
+
+		normalizedTables, normalizedOffset, _, err := parseWOFF2Directory(
+			normalized,
+			numTables,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("fonts: normalized woff2 directory: %w", err)
+		}
+		if normalizedOffset != dataOff {
+			return nil, fmt.Errorf(
+				"fonts: normalized woff2 directory offset changed from %d to %d",
+				dataOff,
+				normalizedOffset,
+			)
+		}
+		for i := range tables {
+			if tables[i].tag != normalizedTables[i].tag ||
+				tables[i].flags != normalizedTables[i].flags ||
+				tables[i].transformed != normalizedTables[i].transformed {
+				return nil, fmt.Errorf(
+					"fonts: normalized woff2 directory changed table %d (%s, flags %#02x to %s, flags %#02x)",
+					i,
+					tables[i].tag,
+					tables[i].flags,
+					normalizedTables[i].tag,
+					normalizedTables[i].flags,
+				)
+			}
+		}
+
+		decoded, err := tdewolfffont.ParseWOFF2(normalized)
+		if err != nil {
+			return nil, fmt.Errorf("fonts: woff2 transformed tables (directory validated): %w", err)
+		}
+
+		return decoded, nil
 	}
 
 	var want uint64
@@ -143,7 +186,12 @@ func parseWOFF2Directory(data []byte, numTables int) ([]woff2Table, int, bool, e
 	for range numTables {
 		table, next, entryTransformed, err := parseWOFF2Entry(data, off)
 		if err != nil {
-			return nil, 0, false, err
+			return nil, 0, false, fmt.Errorf(
+				"fonts: woff2 directory entry %d at byte %d: %w",
+				len(tables),
+				off,
+				err,
+			)
 		}
 
 		tables = append(tables, table)
@@ -185,19 +233,273 @@ func parseWOFF2Entry(data []byte, off int) (woff2Table, int, bool, error) {
 
 	transformed, err := woff2TableTransform(tag, flags>>woff2VersionShift)
 	if err != nil {
-		return woff2Table{}, 0, false, err
+		return woff2Table{}, 0, false, fmt.Errorf(
+			"tag %q flags %#02x: %w",
+			tag,
+			flags,
+			err,
+		)
 	}
 
 	if transformed {
-		// The length is read so the directory stays aligned; the transform
-		// itself is rejected after the directory pass.
-		_, off, err = readUIntBase128(data, off)
+		// The transform length determines the table's compressed-stream size.
+		transformLengthOffset := off
+		var transformLength uint32
+		transformLength, off, err = readUIntBase128(data, off)
 		if err != nil {
-			return woff2Table{}, 0, false, err
+			return woff2Table{}, 0, false, fmt.Errorf(
+				"%s transform length: %w",
+				tag,
+				err,
+			)
+		}
+
+		if tag == "loca" && transformLength != 0 {
+			return woff2Table{}, 0, false, fmt.Errorf(
+				"loca transform length is %d, want 0: %w",
+				transformLength,
+				errWOFF2BadDirectory,
+			)
+		}
+		if tag != "loca" && transformLength == 0 {
+			return woff2Table{}, 0, false, fmt.Errorf(
+				"%s transform length is zero: %w",
+				tag,
+				errWOFF2BadDirectory,
+			)
+		}
+
+		return woff2Table{
+			tag: tag, flags: flags, origLength: orig, transformLength: transformLength,
+			transformed: true, transformLengthOffset: transformLengthOffset,
+			transformLengthSize: off - transformLengthOffset,
+		}, off, true, nil
+	}
+
+	return woff2Table{tag: tag, flags: flags, origLength: orig}, off, false, nil
+}
+
+// normalizeWOFF2GlyfTail pads transformed glyf substreams for a decoder that
+// treats a successful read ending exactly at a stream boundary as EOF.
+func normalizeWOFF2GlyfTail(data []byte, tables []woff2Table, dataOff, compressedLen int) ([]byte, error) {
+	var uncompressedSize uint64
+	glyfOffset := -1
+	var glyfLength uint32
+	glyfIndex := -1
+
+	for i, table := range tables {
+		tableLength := table.origLength
+		if table.transformed {
+			tableLength = table.transformLength
+			if table.tag == "loca" {
+				tableLength = 0
+			}
+		}
+		if table.tag == "glyf" && table.transformed {
+			glyfIndex = i
+			glyfOffset = int(uncompressedSize)
+			glyfLength = tableLength
+		}
+		uncompressedSize += uint64(tableLength)
+		if uncompressedSize > maxSFNTSize {
+			return nil, errWOFF2SFNTTooLarge
 		}
 	}
 
-	return woff2Table{tag: tag, origLength: orig}, off, transformed, nil
+	if glyfIndex < 0 {
+		return data, nil
+	}
+	if uint64(glyfOffset)+uint64(glyfLength) > uncompressedSize ||
+		glyfLength > maxTableLen-2 || uncompressedSize > maxSFNTSize-2 {
+		return nil, errWOFF2BadTable
+	}
+
+	compressed := data[dataOff : dataOff+compressedLen]
+	stream, err := decompressWOFF2(compressed, uncompressedSize)
+	if err != nil {
+		return nil, err
+	}
+
+	glyf := stream[glyfOffset : glyfOffset+int(glyfLength)]
+	if len(glyf) < 4 {
+		return nil, errWOFF2BadTable
+	}
+	optionFlags := binary.BigEndian.Uint16(glyf[2:4])
+	if optionFlags&^uint16(1) != 0 {
+		return nil, errWOFF2BadDirectory
+	}
+	if len(glyf) < 36 {
+		return nil, errWOFF2BadTable
+	}
+
+	glyfEnd := glyfOffset + int(glyfLength)
+	paddedGlyf, err := padWOFF2GlyfStreams(glyf, binary.BigEndian.Uint16(glyf[4:6]))
+	if err != nil {
+		return nil, err
+	}
+	if len(paddedGlyf) < len(glyf) ||
+		uint64(len(paddedGlyf)-len(glyf)) > uint64(maxTableLen-glyfLength) ||
+		uncompressedSize+uint64(len(paddedGlyf)-len(glyf)) > uint64(maxSFNTSize) {
+		return nil, errWOFF2BadTable
+	}
+
+	paddedStream := make([]byte, 0, len(stream)+len(paddedGlyf)-len(glyf))
+	paddedStream = append(paddedStream, stream[:glyfOffset]...)
+	paddedStream = append(paddedStream, paddedGlyf...)
+	paddedStream = append(paddedStream, stream[glyfEnd:]...)
+	stream = paddedStream
+	tables[glyfIndex].transformLength += uint32(len(paddedGlyf) - len(glyf))
+
+	directory := append([]byte(nil), data[woff2HeaderSize:dataOff]...)
+	for _, table := range tables {
+		if table.transformed && table.tag == "glyf" {
+			encodedLength := encodeWOFF2Base128(table.transformLength)
+			if len(encodedLength) != table.transformLengthSize {
+				return nil, fmt.Errorf(
+					"fonts: glyf transform length encoding changed size (%d to %d bytes)",
+					table.transformLengthSize,
+					len(encodedLength),
+				)
+			}
+
+			start := table.transformLengthOffset - woff2HeaderSize
+			copy(directory[start:start+len(encodedLength)], encodedLength)
+		}
+	}
+
+	var recompressed bytes.Buffer
+	writer := brotli.NewWriter(&recompressed)
+	if _, err := writer.Write(stream); err != nil {
+		return nil, fmt.Errorf("fonts: woff2 brotli: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return nil, fmt.Errorf("fonts: woff2 brotli: %w", err)
+	}
+
+	oldEnd := dataOff + compressedLen
+	directoryDelta := len(directory) - (dataOff - woff2HeaderSize)
+	delta := directoryDelta + recompressed.Len() - compressedLen
+	newLength := len(data) + delta
+	if newLength < 0 || uint64(newLength) > uint64(^uint32(0)) ||
+		uint64(recompressed.Len()) > uint64(^uint32(0)) {
+		return nil, errWOFF2SFNTTooLarge
+	}
+
+	normalized := make([]byte, 0, newLength)
+	normalized = append(normalized, data[:woff2HeaderSize]...)
+	normalized = append(normalized, directory...)
+	normalized = append(normalized, recompressed.Bytes()...)
+	normalized = append(normalized, data[oldEnd:]...)
+	binary.BigEndian.PutUint32(normalized[8:12], uint32(newLength))
+	binary.BigEndian.PutUint32(normalized[20:24], uint32(recompressed.Len()))
+	if err := adjustWOFF2Offset(normalized, 28, oldEnd, delta); err != nil {
+		return nil, err
+	}
+	if err := adjustWOFF2Offset(normalized, 40, oldEnd, delta); err != nil {
+		return nil, err
+	}
+
+	return normalized, nil
+}
+
+func padWOFF2GlyfStreams(glyf []byte, numGlyphs uint16) ([]byte, error) {
+	if len(glyf) < 36 {
+		return nil, errWOFF2BadTable
+	}
+
+	sizes := [7]uint32{
+		binary.BigEndian.Uint32(glyf[8:12]),
+		binary.BigEndian.Uint32(glyf[12:16]),
+		binary.BigEndian.Uint32(glyf[16:20]),
+		binary.BigEndian.Uint32(glyf[20:24]),
+		binary.BigEndian.Uint32(glyf[24:28]),
+		binary.BigEndian.Uint32(glyf[28:32]),
+		binary.BigEndian.Uint32(glyf[32:36]),
+	}
+	bitmapSize := ((uint32(numGlyphs) + 31) >> 5) << 2
+	if sizes[5] < bitmapSize {
+		return nil, errWOFF2BadTable
+	}
+
+	offset := uint64(36)
+	segments := make([][]byte, 0, 9)
+	for index, size := range sizes {
+		if index == 5 {
+			if offset+uint64(bitmapSize) > uint64(len(glyf)) {
+				return nil, errWOFF2BadTable
+			}
+			segments = append(segments, glyf[offset:offset+uint64(bitmapSize)])
+			offset += uint64(bitmapSize)
+			size -= bitmapSize
+		}
+		if offset+uint64(size) > uint64(len(glyf)) {
+			return nil, errWOFF2BadTable
+		}
+		segment := glyf[offset : offset+uint64(size)]
+		if index != 0 {
+			segment = append(append([]byte(nil), segment...), 0)
+			sizes[index]++
+		}
+		segments = append(segments, segment)
+		offset += uint64(size)
+	}
+
+	optionFlags := binary.BigEndian.Uint16(glyf[2:4])
+	if optionFlags&1 != 0 {
+		if offset+uint64(bitmapSize) > uint64(len(glyf)) {
+			return nil, errWOFF2BadTable
+		}
+		segments = append(segments, glyf[offset:offset+uint64(bitmapSize)])
+		offset += uint64(bitmapSize)
+	}
+	if offset > uint64(len(glyf)) {
+		return nil, errWOFF2BadTable
+	}
+	segments = append(segments, glyf[offset:])
+
+	padded := append([]byte(nil), glyf[:36]...)
+	for i, size := range sizes {
+		binary.BigEndian.PutUint32(padded[8+i*4:12+i*4], size)
+	}
+	for _, segment := range segments {
+		padded = append(padded, segment...)
+	}
+	padded = append(padded, 0)
+
+	return padded, nil
+}
+
+func encodeWOFF2Base128(value uint32) []byte {
+	var encoded [5]byte
+	index := len(encoded) - 1
+	encoded[index] = byte(value & woff2Base128Mask)
+	value >>= woff2Base128Shift
+
+	for value > 0 {
+		index--
+		encoded[index] = byte(value&woff2Base128Mask) | 0x80
+		value >>= woff2Base128Shift
+	}
+
+	return encoded[index:]
+}
+
+func adjustWOFF2Offset(data []byte, offsetField, oldEnd, delta int) error {
+	offset := binary.BigEndian.Uint32(data[offsetField : offsetField+4])
+	if offset == 0 {
+		return nil
+	}
+	if uint64(offset) < uint64(oldEnd) {
+		return errWOFF2BadDirectory
+	}
+
+	adjusted := int64(offset) + int64(delta)
+	if adjusted < 0 || adjusted > int64(^uint32(0)) {
+		return errWOFF2BadDirectory
+	}
+	binary.BigEndian.PutUint32(data[offsetField:offsetField+4], uint32(adjusted))
+
+	return nil
 }
 
 // woff2TableTransform reports whether the table's version selects a transform.

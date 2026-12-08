@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 const (
@@ -62,6 +62,10 @@ type flexPlacedItem struct {
 //
 //nolint:cyclop,gocritic,wsl // dispatch also installs the containing-block scope
 func (e *engine) buildFlex(node *html.Node, sty ResolvedStyle, availW, x, posY float64) *box {
+	if legacyFlexTable(node, sty) {
+		return e.buildLegacyFlexTable(node, sty, availW, x, posY)
+	}
+
 	ml := e.scalePt(sty.MarginLeft)
 	boxNode := &box{ //nolint:exhaustruct // intentional zero fields
 		node: node, style: e.stylePtr(node), kind: boxKindBlock, x: x + ml, y: posY,
@@ -78,12 +82,14 @@ func (e *engine) buildFlex(node *html.Node, sty ResolvedStyle, availW, x, posY f
 	}
 
 	contentX, contentW := e.contentBox(boxNode.x, boxNode.w, &sty)
+	absCBFrame := e.pushAbsCBFrame(boxNode, sty, contentX, contentW, posY)
 	sty = withAspectRatioHeight(sty, contentW, e)
 
 	contentStart := len(e.ops)
 	curY := e.scalePt(sty.PaddingTop) + e.scalePt(sty.BorderTop.Width)
 
 	kids := e.flexChildren(node, sty)
+	outOfFlow := e.flexOutOfFlowChildren(node)
 
 	rowGap, colGap := e.styleGaps(sty)
 	previousCB, parentCB := e.setFlowCB(sty)
@@ -120,6 +126,17 @@ func (e *engine) buildFlex(node *html.Node, sty ResolvedStyle, availW, x, posY f
 	}
 
 	boxNode.height = curY
+	absCBY := posY + e.scalePt(borderLayoutWidth(&sty, sty.BorderTop))
+	absCBX := contentX - e.scalePt(sty.PaddingLeft)
+	absCBW := contentW + e.scalePt(sty.PaddingLeft) + e.scalePt(sty.PaddingRight)
+	absCBH := boxNode.height -
+		e.scalePt(borderLayoutWidth(&sty, sty.BorderTop)) -
+		e.scalePt(borderLayoutWidth(&sty, sty.BorderBottom))
+	if absCBH < 0 {
+		absCBH = 0
+	}
+	e.deferOutOfFlowChildren(boxNode, outOfFlow, absCBH, absCBW, absCBX, absCBY)
+	e.finishAbsCBFrame(absCBFrame)
 	e.prependChrome(contentStart, boxNode, sty, boxNode.x, posY, boxNode.w, boxNode.height)
 
 	return boxNode
@@ -135,7 +152,7 @@ func (e *engine) flexChildren(node *html.Node, parentStyle ResolvedStyle) []*htm
 	for idx := 0; idx < len(node.Children); idx++ {
 		child := node.Children[idx]
 		if child.Type == html.ElementNode {
-			if cs := e.stylePtr(child); cs.Display != cssDisplayNone {
+			if cs := e.stylePtr(child); cs.Display != cssDisplayNone && !isOutOfFlowNode(child, cs) {
 				kids = append(kids, child)
 			}
 
@@ -165,6 +182,20 @@ func (e *engine) flexChildren(node *html.Node, parentStyle ResolvedStyle) []*htm
 	}
 
 	return kids
+}
+
+func (e *engine) flexOutOfFlowChildren(node *html.Node) []*html.Node {
+	children := make([]*html.Node, 0)
+	for _, child := range node.Children {
+		if child.Type != html.ElementNode {
+			continue
+		}
+		if isOutOfFlowNode(child, e.stylePtr(child)) {
+			children = append(children, child)
+		}
+	}
+
+	return children
 }
 
 // anonymousFlexItemStyle preserves inherited text properties while removing
@@ -200,6 +231,8 @@ func anonymousFlexItemStyle(parent ResolvedStyle) ResolvedStyle {
 	style.MarginRight = 0
 	style.MarginBottom = 0
 	style.MarginLeft = 0
+	style.MarginLeftExpr = ""
+	style.MarginRightExpr = ""
 	style.MarginTopAuto = false
 	style.MarginRightAuto = false
 	style.MarginBottomAuto = false
@@ -1429,6 +1462,11 @@ func (e *engine) forceFlexItemWidth(style ResolvedStyle, forceW float64, clearFl
 	if e.scale <= 0 {
 		return style
 	}
+
+	// The flex parent owns item margins. Its allocated border-box slot is
+	// not a new containing-block basis for those percentages.
+	style.MarginLeftExpr = ""
+	style.MarginRightExpr = ""
 
 	if style.BoxSizing == borderBox {
 		style.Width = forceW / e.scale

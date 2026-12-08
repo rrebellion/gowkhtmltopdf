@@ -39,12 +39,12 @@ func TestFixture21ParagraphAfterForcedBreakStaysContiguous(t *testing.T) {
 	}
 }
 
-// Work-package table continues past page 1; thead must repeat on page 2 top,
-// not get suffix-shifted back onto page 1 bottom by a later page-break-before.
-func TestFixture21WorkPackageHeaderRepeatsOnContinuationPage(t *testing.T) { //nolint:cyclop
+// The work-package table has th cells but no thead. Print media must not
+// infer a repeating header group from those cells.
+func TestFixture21WorkPackageWithoutTheadDoesNotRepeatHeader(t *testing.T) {
 	t.Parallel()
 
-	res, contentH := paintGoldenFixture(t, "fixture-21-detailed-report.html")
+	res, _ := paintGoldenFixture(t, "fixture-21-detailed-report.html")
 
 	var titleYs []float64
 	var wp09Y float64
@@ -64,36 +64,14 @@ func TestFixture21WorkPackageHeaderRepeatsOnContinuationPage(t *testing.T) { //n
 	if !foundWP09 {
 		t.Fatal("missing WP-09 body row")
 	}
-	if len(titleYs) < 2 {
-		t.Fatalf("WP Title header occurrences = %d, want ≥2 (original + continuation)", len(titleYs))
+	if len(titleYs) != 1 {
+		t.Fatalf("WP Title header occurrences = %d, want 1 without a thead", len(titleYs))
 	}
 
-	wp09Page := int(wp09Y / contentH)
-	if wp09Page < 1 {
-		t.Fatalf("WP-09 on page %d, want continuation page ≥1 (y=%.2f)", wp09Page, wp09Y)
-	}
-
-	var contTitleY float64
-	var foundCont bool
-	for _, y := range titleYs {
-		page := int(y / contentH)
-		local := y - float64(page)*contentH
-		// Bogus regression: clone dragged to page-0 bottom under body rows.
-		if page == 0 && local > contentH-40 {
-			t.Fatalf("thead clone landed on page-1 bottom at y=%.2f (local=%.2f); want continuation page top", y, local)
-		}
-		if page == wp09Page && local < 40 {
-			if !foundCont || y < contTitleY {
-				contTitleY = y
-				foundCont = true
-			}
-		}
-	}
-	if !foundCont {
-		t.Fatalf("no Title header near top of WP-09 page %d; titleYs=%v wp09Y=%.2f", wp09Page, titleYs, wp09Y)
-	}
-	if wp09Y < contTitleY+4 {
-		t.Fatalf("WP-09 y=%.2f overlaps continuation header y=%.2f", wp09Y, contTitleY)
+	// Font metrics may let WP-09 fit on page one. The small-page cases in
+	// TestPrintRepeatsOnlyTableHeaderGroups guarantee continuation coverage.
+	if wp09Y < titleYs[0]+4 {
+		t.Fatalf("WP-09 y=%.2f overlaps original header y=%.2f", wp09Y, titleYs[0])
 	}
 }
 
@@ -117,7 +95,18 @@ func TestFixture23RepeatedHeaderHasNoVisualGap(t *testing.T) {
 	}
 
 	headerBottom := table.rows[0][0].y + table.rows[0][0].height
-	bodyTop := rowYBounds(table.rows[37], res)
+	// Locate the first actual continuation row rather than assuming row 37
+	// starts page 2. Font metrics can change how many rows fit on page 1.
+	bodyTop := -1.0
+	for _, row := range table.rows[table.headerRows:] {
+		top := rowYBounds(row, res)
+		if top >= contentH && (bodyTop < 0 || top < bodyTop) {
+			bodyTop = top
+		}
+	}
+	if bodyTop < 0 {
+		t.Fatal("fixture-23 has no continuation body row")
+	}
 	wantBodyTop := contentH + table.rows[0][0].height
 	if math.Abs(bodyTop-wantBodyTop) > 0.5 {
 		t.Fatalf("continuation body starts %.2fpt from repeated header band: body=%.2f want=%.2f header cell band=%.2f..%.2f", bodyTop-wantBodyTop, bodyTop, wantBodyTop, table.rows[0][0].y, headerBottom)

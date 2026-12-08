@@ -43,6 +43,12 @@ func (e *engine) emitInlineImage(
 
 	top := e.alignedInlineTop(item, lineY, lineH, baseline)
 	imgX, imgY, imgW, imgH := e.applyInlineImageBorders(item, leftX, top)
+	if item.paintW > 0 {
+		imgW = item.paintW
+	}
+	if item.paintH > 0 {
+		imgH = item.paintH
+	}
 
 	e.paintInlineImageItem(item, leftX, top, imgX, imgY, imgW, imgH)
 

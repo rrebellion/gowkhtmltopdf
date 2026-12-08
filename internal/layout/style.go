@@ -8,8 +8,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // CSS keyword constants shared by the cascade (goconst).
@@ -115,6 +115,10 @@ type ResolvedStyle struct {
 	Right              float64
 	Bottom             float64
 	Left               float64
+	TopPercent         float64 // >=0 means percentage of the containing block height
+	BottomPercent      float64
+	TopPercentSet      bool
+	BottomPercentSet   bool
 	TopAuto            bool
 	RightAuto          bool
 	BottomAuto         bool
@@ -229,6 +233,8 @@ type ResolvedStyle struct {
 	FontItalic         bool
 	LineHeight         float64 // pts; 0 = "normal"
 	LineHeightUnitless float64 // multiplier when line-height was unitless; 0 otherwise
+	LineHeightScale    float64 // additional line-height multiplier; 0 means 1
+	Zoom               float64 // CSS zoom value; body zoom composes with the engine scale
 	TextAlign          string  // floatLeft | floatRight | "center" | "justify"
 	TextAlignLast      string  // "auto" | "left" | "right" | "center" | "justify"
 	TextTransform      string  // "none" | "uppercase" | "lowercase" | "capitalize"
@@ -354,9 +360,13 @@ type ResolvedStyle struct {
 	BoxShadowRaw             string
 	Fill                     [3]float64
 	FillSet                  bool
+	FillNone                 bool
+	FillCurrentColor         bool
 	FillOpacity              float64
 	Stroke                   [3]float64
 	StrokeSet                bool
+	StrokeNone               bool
+	StrokeCurrentColor       bool
 	StrokeWidth              float64
 	StrokeWidthSet           bool
 	StrokeOpacity            float64
@@ -449,6 +459,10 @@ type ResolvedStyle struct {
 	// CustomProps holds resolved CSS custom properties (--*) for this element
 	// (inherited). Shared with the parent map when the element declares none.
 	CustomProps map[string]string
+	// Percentage-bearing horizontal margins are resolved against the parent
+	// content width during block layout, not the cascade viewport.
+	MarginLeftExpr  string
+	MarginRightExpr string
 }
 
 const (
@@ -486,6 +500,8 @@ func initialStyle() ResolvedStyle { //nolint:funlen // complete CSS initial-valu
 		RightAuto:          true,
 		BottomAuto:         true,
 		LeftAuto:           true,
+		TopPercent:         -1,
+		BottomPercent:      -1,
 		FlexDirection:      "row",
 		FlexWrap:           "nowrap",
 		JustifyContent:     "flex-start",
@@ -528,6 +544,8 @@ func initialStyle() ResolvedStyle { //nolint:funlen // complete CSS initial-valu
 		famHash:               hashFontFamily(nil),
 		FontSize:              12, // 16px at 96dpi
 		FontWeight:            400,
+		LineHeightScale:       1,
+		Zoom:                  1,
 		TextTransform:         textTransformNone,
 		VerticalAlign:         "baseline",
 		WhiteSpace:            "normal",
@@ -640,6 +658,9 @@ type styleContext struct {
 	// remBase is the used font-size of the root element for rem units (pt).
 	// 0 means the CSS initial medium size (16px → 12pt).
 	remBase float64
+	// bodyZoom is the document CSS zoom used to keep rem geometry rooted
+	// at html's font size under the legacy WebKit print policy.
+	bodyZoom float64
 	// printLinkUnderline is the opt-in --print-link-underline operator policy.
 	printLinkUnderline bool
 	// containers maps size-query containers (inline-size|size) to their used
@@ -942,6 +963,13 @@ func applyRawToUsed(
 
 	if node != nil && node.Name == "html" && sty.FontSize > 0 && ctx != nil {
 		ctx.remBase = sty.FontSize
+	}
+
+	if node != nil && node.Name == "body" && ctx != nil {
+		if value, ok := raw["zoom"]; ok {
+			applyZoomProps(sty, "zoom", value, sty.FontSize, ctx, parent, parent != nil)
+		}
+		ctx.bodyZoom = sty.Zoom
 	}
 
 	applyRestProps(sty, raw, ctx, parent)

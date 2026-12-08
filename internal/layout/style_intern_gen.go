@@ -105,6 +105,10 @@ func styleInternEqual(a, b *ResolvedStyle) bool {
 		a.Right == b.Right &&
 		a.Bottom == b.Bottom &&
 		a.Left == b.Left &&
+		a.TopPercent == b.TopPercent &&
+		a.BottomPercent == b.BottomPercent &&
+		a.TopPercentSet == b.TopPercentSet &&
+		a.BottomPercentSet == b.BottomPercentSet &&
 		a.TopAuto == b.TopAuto &&
 		a.RightAuto == b.RightAuto &&
 		a.BottomAuto == b.BottomAuto &&
@@ -213,6 +217,8 @@ func styleInternEqual(a, b *ResolvedStyle) bool {
 		a.FontItalic == b.FontItalic &&
 		a.LineHeight == b.LineHeight &&
 		a.LineHeightUnitless == b.LineHeightUnitless &&
+		a.LineHeightScale == b.LineHeightScale &&
+		a.Zoom == b.Zoom &&
 		a.TextAlign == b.TextAlign &&
 		a.TextAlignLast == b.TextAlignLast &&
 		a.TextTransform == b.TextTransform &&
@@ -324,9 +330,13 @@ func styleInternEqual(a, b *ResolvedStyle) bool {
 		a.BoxShadowRaw == b.BoxShadowRaw &&
 		a.Fill == b.Fill &&
 		a.FillSet == b.FillSet &&
+		a.FillNone == b.FillNone &&
+		a.FillCurrentColor == b.FillCurrentColor &&
 		a.FillOpacity == b.FillOpacity &&
 		a.Stroke == b.Stroke &&
 		a.StrokeSet == b.StrokeSet &&
+		a.StrokeNone == b.StrokeNone &&
+		a.StrokeCurrentColor == b.StrokeCurrentColor &&
 		a.StrokeWidth == b.StrokeWidth &&
 		a.StrokeWidthSet == b.StrokeWidthSet &&
 		a.StrokeOpacity == b.StrokeOpacity &&
@@ -406,7 +416,9 @@ func styleInternEqual(a, b *ResolvedStyle) bool {
 		a.TextSpacingTrim == b.TextSpacingTrim &&
 		a.TextGroupAlign == b.TextGroupAlign &&
 		a.TextFit == b.TextFit &&
-		maps.Equal(a.CustomProps, b.CustomProps)
+		maps.Equal(a.CustomProps, b.CustomProps) &&
+		a.MarginLeftExpr == b.MarginLeftExpr &&
+		a.MarginRightExpr == b.MarginRightExpr
 }
 
 // styleInternFingerprint hashes every ResolvedStyle field. Equal styles
@@ -423,6 +435,10 @@ func styleInternFingerprint(s *ResolvedStyle) uint64 {
 	h = styleInternHashFloat64(h, s.Right)
 	h = styleInternHashFloat64(h, s.Bottom)
 	h = styleInternHashFloat64(h, s.Left)
+	h = styleInternHashFloat64(h, s.TopPercent)
+	h = styleInternHashFloat64(h, s.BottomPercent)
+	h = styleInternHashBool(h, s.TopPercentSet)
+	h = styleInternHashBool(h, s.BottomPercentSet)
 	h = styleInternHashBool(h, s.TopAuto)
 	h = styleInternHashBool(h, s.RightAuto)
 	h = styleInternHashBool(h, s.BottomAuto)
@@ -539,6 +555,8 @@ func styleInternFingerprint(s *ResolvedStyle) uint64 {
 	h = styleInternHashBool(h, s.FontItalic)
 	h = styleInternHashFloat64(h, s.LineHeight)
 	h = styleInternHashFloat64(h, s.LineHeightUnitless)
+	h = styleInternHashFloat64(h, s.LineHeightScale)
+	h = styleInternHashFloat64(h, s.Zoom)
 	h = styleInternHashString(h, s.TextAlign)
 	h = styleInternHashString(h, s.TextAlignLast)
 	h = styleInternHashString(h, s.TextTransform)
@@ -660,11 +678,15 @@ func styleInternFingerprint(s *ResolvedStyle) uint64 {
 		h = styleInternHashFloat64(h, e)
 	}
 	h = styleInternHashBool(h, s.FillSet)
+	h = styleInternHashBool(h, s.FillNone)
+	h = styleInternHashBool(h, s.FillCurrentColor)
 	h = styleInternHashFloat64(h, s.FillOpacity)
 	for _, e := range s.Stroke {
 		h = styleInternHashFloat64(h, e)
 	}
 	h = styleInternHashBool(h, s.StrokeSet)
+	h = styleInternHashBool(h, s.StrokeNone)
+	h = styleInternHashBool(h, s.StrokeCurrentColor)
 	h = styleInternHashFloat64(h, s.StrokeWidth)
 	h = styleInternHashBool(h, s.StrokeWidthSet)
 	h = styleInternHashFloat64(h, s.StrokeOpacity)
@@ -745,6 +767,8 @@ func styleInternFingerprint(s *ResolvedStyle) uint64 {
 	h = styleInternHashString(h, s.TextGroupAlign)
 	h = styleInternHashString(h, s.TextFit)
 	h = styleInternHashStringMap(h, s.CustomProps)
+	h = styleInternHashString(h, s.MarginLeftExpr)
+	h = styleInternHashString(h, s.MarginRightExpr)
 
 	return h
 }
@@ -763,6 +787,10 @@ func styleInternFields() []string {
 		"Right",
 		"Bottom",
 		"Left",
+		"TopPercent",
+		"BottomPercent",
+		"TopPercentSet",
+		"BottomPercentSet",
 		"TopAuto",
 		"RightAuto",
 		"BottomAuto",
@@ -871,6 +899,8 @@ func styleInternFields() []string {
 		"FontItalic",
 		"LineHeight",
 		"LineHeightUnitless",
+		"LineHeightScale",
+		"Zoom",
 		"TextAlign",
 		"TextAlignLast",
 		"TextTransform",
@@ -982,9 +1012,13 @@ func styleInternFields() []string {
 		"BoxShadowRaw",
 		"Fill",
 		"FillSet",
+		"FillNone",
+		"FillCurrentColor",
 		"FillOpacity",
 		"Stroke",
 		"StrokeSet",
+		"StrokeNone",
+		"StrokeCurrentColor",
 		"StrokeWidth",
 		"StrokeWidthSet",
 		"StrokeOpacity",
@@ -1065,6 +1099,8 @@ func styleInternFields() []string {
 		"TextGroupAlign",
 		"TextFit",
 		"CustomProps",
+		"MarginLeftExpr",
+		"MarginRightExpr",
 	}
 }
 

@@ -1,6 +1,16 @@
 package layout
 
-import "github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+import "github.com/rrebellion/gowkhtmltopdf/internal/html"
+
+// A min/max constraint that changes an auto width supplies the used width for
+// the second horizontal-margin calculation (CSS2.1 section 10.4).
+func resolveConstrainedBlockWidth(
+	eng *engine, style *ResolvedStyle, availW, width float64, definiteW bool,
+) (float64, bool) {
+	constrained := clampBlockMinMax(eng, style, availW, width)
+
+	return constrained, definiteW || constrained != width
+}
 
 // resolveDefiniteWidth applies the width/width% to *w. Returns false when the
 // width resolves to auto (cyclic % honesty: indefinite containing block).

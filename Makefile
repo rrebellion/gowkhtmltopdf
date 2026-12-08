@@ -81,7 +81,7 @@ lint-frontend:
 	fi
 	npm --prefix frontend run lint
 
-CLI_VERSION_LDFLAGS := -X github.com/chinmay-sawant/gowkhtmltopdf/internal/cli.Version=$(shell cat VERSION)
+CLI_VERSION_LDFLAGS := -X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=$(shell cat VERSION)
 
 # Stamps the c-shared library (bindings/c) with the repo VERSION. Kept separate
 # from CLI_VERSION_LDFLAGS so the opt-in cgo build never touches the pure-Go
@@ -188,6 +188,10 @@ samples:
 	for f in testdata/golden/fixture-*.html; do \
 		case "$$f" in *-header.html|*-footer.html) continue;; esac; \
 		name=$$(basename "$$f" .html); \
+		fixture_font_flags="$$FONT_FLAGS"; \
+		if [ "$$name" = "fixture-27-cjk-fontpath" ] && [ -d testdata/fixture-27-fonts ]; then \
+			fixture_font_flags="$$fixture_font_flags --font-path testdata/fixture-27-fonts"; \
+		fi; \
 		id=$$(printf '%s\n' "$$name" | sed -n 's/^\(fixture-[0-9][0-9]*\).*/\1/p'); \
 		HF_FLAGS=""; \
 		if [ -n "$$id" ] && [ -f "testdata/golden/$$id-header.html" ]; then \
@@ -196,7 +200,7 @@ samples:
 		if [ -n "$$id" ] && [ -f "testdata/golden/$$id-footer.html" ]; then \
 			HF_FLAGS="$$HF_FLAGS --footer-html testdata/golden/$$id-footer.html --margin-bottom -1"; \
 		fi; \
-		go run ./cmd/gowkhtmltopdf --allow-local-files $$FONT_FLAGS $$HF_FLAGS -o "output/$$name.pdf" "$$f"; \
+		go run ./cmd/gowkhtmltopdf --allow-local-files $$fixture_font_flags $$HF_FLAGS -o "output/$$name.pdf" "$$f"; \
 	done
 	# Version / compliance smokes (unreleased 0.2.2): same two fixtures in four dirs.
 	mkdir -p output/pdf-1.7 output/pdf-1.7-compliance output/pdf-2.0 output/pdf-2.0-compliance

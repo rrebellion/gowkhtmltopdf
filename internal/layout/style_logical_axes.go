@@ -6,15 +6,15 @@ func applyLogicalMarginHorizontal(style *ResolvedStyle, prop, value string, fsiz
 	switch prop {
 	case propMarginInlineStart:
 		if rtl {
-			style.MarginRight, style.MarginRightAuto = marginLenAuto(value, fsize, viewportW)
+			style.setMarginRight(value, fsize, viewportW)
 		} else {
-			style.MarginLeft, style.MarginLeftAuto = marginLenAuto(value, fsize, viewportW)
+			style.setMarginLeft(value, fsize, viewportW)
 		}
 	case propMarginInlineEnd:
 		if rtl {
-			style.MarginLeft, style.MarginLeftAuto = marginLenAuto(value, fsize, viewportW)
+			style.setMarginLeft(value, fsize, viewportW)
 		} else {
-			style.MarginRight, style.MarginRightAuto = marginLenAuto(value, fsize, viewportW)
+			style.setMarginRight(value, fsize, viewportW)
 		}
 	case propMarginBlockStart:
 		style.MarginTop, style.MarginTopAuto = marginLenAuto(value, fsize, viewportW)

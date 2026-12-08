@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 const (
@@ -346,8 +346,14 @@ var inheritableProps = []inheritCopy{ //nolint:gochecknoglobals // static inheri
 	{[]string{"writing-mode"}, func(dst, src *ResolvedStyle) { dst.WritingMode = src.WritingMode }},
 	{[]string{"direction"}, func(dst, src *ResolvedStyle) { dst.Direction = src.Direction }},
 	{[]string{"text-indent"}, func(dst, src *ResolvedStyle) { dst.TextIndent = src.TextIndent }},
-	{[]string{"fill"}, func(dst, src *ResolvedStyle) { dst.Fill = src.Fill; dst.FillSet = src.FillSet }},
-	{[]string{"stroke"}, func(dst, src *ResolvedStyle) { dst.Stroke = src.Stroke; dst.StrokeSet = src.StrokeSet }},
+	{[]string{"fill"}, func(dst, src *ResolvedStyle) {
+		dst.Fill, dst.FillSet = src.Fill, src.FillSet
+		dst.FillNone, dst.FillCurrentColor = src.FillNone, src.FillCurrentColor
+	}},
+	{[]string{"stroke"}, func(dst, src *ResolvedStyle) {
+		dst.Stroke, dst.StrokeSet = src.Stroke, src.StrokeSet
+		dst.StrokeNone, dst.StrokeCurrentColor = src.StrokeNone, src.StrokeCurrentColor
+	}},
 	{[]string{"stroke-width"}, func(dst, src *ResolvedStyle) {
 		dst.StrokeWidth = src.StrokeWidth
 		dst.StrokeWidthSet = src.StrokeWidthSet
@@ -478,6 +484,14 @@ func inheritProps(dst *ResolvedStyle, parent *ResolvedStyle, raw map[string]stri
 		}
 
 		inheritableProps[i].copy(dst, parent)
+	}
+	// Keep SVG paint opacity separate from fill/stroke: declaring a fill
+	// must not reset an inherited fill-opacity (or vice versa).
+	if _, declared := raw["fill-opacity"]; !declared {
+		dst.FillOpacity = parent.FillOpacity
+	}
+	if _, declared := raw["stroke-opacity"]; !declared {
+		dst.StrokeOpacity = parent.StrokeOpacity
 	}
 }
 
@@ -640,6 +654,34 @@ func cascadeRaw( //nolint:funlen // cascade tiers are deliberately visible in on
 	for _, d := range uaRules(node.Name) {
 		applyCascadeWin(wins, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
 	}
+	// WebKit also centers rows directly inside a table, without a row group.
+	// Rows and cells already inherit vertical-align through inheritProps.
+	if node.Name == "tr" && node.Parent != nil && node.Parent.Name == "table" {
+		applyCascadeWin(wins, "vertical-align", "middle", 0, 0, 0, -1, 0, false)
+	}
+	if isNestedList(node) {
+		applyCascadeWin(wins, "margin-top", "0", 0, 0, 0, -1, 0, false)
+		applyCascadeWin(wins, "margin-bottom", "0", 0, 0, 0, -1, 0, false)
+	}
+
+	// HTML presentational hints participate below author CSS but above UA
+	// defaults. This keeps legacy align attributes useful without letting
+	// them override an explicit stylesheet rule.
+	if align := htmlAlignHint(node); align != "" {
+		applyCascadeWin(wins, "text-align", align, 0, 0, 0, 0, 0, false)
+	}
+	for _, prop := range []string{"width", "height"} {
+		if value := htmlTableDimensionHint(node, prop); value != "" {
+			applyCascadeWin(wins, prop, value, 0, 0, 0, 0, 0, false)
+		}
+	}
+	if isSVGElement(node) {
+		for _, prop := range svgPresentationProperties {
+			if value := node.Attribute(prop); value != "" {
+				applyCascadeWin(wins, prop, value, 0, 0, 0, 0, 0, false)
+			}
+		}
+	}
 
 	// author sheets in source order (shared matchedRules walk)
 	for _, hit := range hits {
@@ -688,6 +730,76 @@ func cascadeRaw( //nolint:funlen // cascade tiers are deliberately visible in on
 	}
 
 	return out
+}
+
+func isNestedList(node *html.Node) bool {
+	if node == nil || node.Parent == nil {
+		return false
+	}
+
+	switch strings.ToLower(node.Name) {
+	case "ul", "ol", "menu":
+	default:
+		return false
+	}
+
+	for parent := node.Parent; parent != nil; parent = parent.Parent {
+		switch strings.ToLower(parent.Name) {
+		case "ul", "ol", "menu":
+			return true
+		}
+	}
+
+	return false
+}
+
+// htmlTableDimensionHint maps legacy table dimensions to low-priority CSS.
+// Bare HTML lengths are pixels; percentages retain their containing-block basis.
+func htmlTableDimensionHint(node *html.Node, prop string) string {
+	switch node.Name {
+	case "table", "td", "th":
+	case "col", "colgroup":
+		if prop != "width" {
+			return ""
+		}
+	case "tr":
+		if prop != "height" {
+			return ""
+		}
+	default:
+		return ""
+	}
+
+	value := strings.TrimSpace(node.Attribute(prop))
+	number := strings.TrimSuffix(value, "%")
+	if number == "" {
+		return ""
+	}
+
+	for _, char := range number {
+		if char < '0' || char > '9' {
+			return ""
+		}
+	}
+
+	if strings.HasSuffix(value, "%") {
+		return value
+	}
+
+	return value + "px"
+}
+
+func htmlAlignHint(node *html.Node) string {
+	if node == nil || node.Type != html.ElementNode {
+		return ""
+	}
+
+	switch strings.ToLower(strings.TrimSpace(node.Attribute("align"))) {
+	case "left", "right", "center", "justify":
+		return strings.ToLower(strings.TrimSpace(node.Attribute("align")))
+	default:
+		return ""
+	}
 }
 
 // cascadePseudoRaw returns the winning declarations for a generated
@@ -902,7 +1014,20 @@ func expandFontDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 	}
 
 	parts := strings.Fields(value)
+	// The shorthand resets line-height to normal unless it carries an
+	// explicit slash value. Keep that reset in the cascade so an earlier
+	// longhand cannot incorrectly survive a later font declaration.
 	out := make([]logicalPropDecl, 0, len(parts))
+	hasLineHeight := false
+	for _, part := range parts {
+		if strings.Contains(part, "/") {
+			hasLineHeight = true
+			break
+		}
+	}
+	if !hasLineHeight {
+		out = append(out, logicalPropDecl{prop: "line-height", val: "normal"})
+	}
 
 	for idx := range parts {
 		tok := parts[idx]
@@ -1436,6 +1561,12 @@ func applyRestProps(
 	fsize := style.FontSize
 	hasParent := parent != nil
 
+	// currentColor is the initial border color. Resolve color first so border
+	// shorthands do not depend on declaration sorting or shorthand order.
+	if color, ok := raw["color"]; ok {
+		applyColorForegroundProps(style, "color", color, parent, hasParent)
+	}
+
 	for _, prop := range restShorthandProps {
 		value, ok := raw[prop]
 		if !ok {
@@ -1524,6 +1655,7 @@ var styleGroups = [...]styleGroupFn{ //nolint:gochecknoglobals // static dispatc
 	applyHyphenationProps,
 	applyInitialLetterProps,
 	applyShapeProps,
+	applyZoomProps,
 	applyFloatPageProps,
 	applyClipPathProps,
 }
@@ -1608,6 +1740,8 @@ func applyStyleProp(
 	if effectiveProp != prop {
 		effectiveValue = remapWebkitValue(prop, value)
 	}
+
+	effectiveValue = bodyZoomRemGeometry(effectiveProp, effectiveValue, ctx)
 
 	for _, group := range styleGroups {
 		if group(style, effectiveProp, effectiveValue, fsize, ctx, parent, hasParent) {

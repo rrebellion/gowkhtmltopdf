@@ -3,6 +3,7 @@ package pdf
 import (
 	"bytes"
 	"image"
+	"image/color"
 	"testing"
 )
 
@@ -11,8 +12,8 @@ const (
 	testPixelOffset = 11
 )
 
-// renderImagePixelsReference is the pre-fast-path generic implementation,
-// kept as the bit-exact oracle for the concrete accessor paths.
+// renderImagePixelsReference independently converts to straight-alpha NRGBA.
+// PDF stores that RGB separately from its alpha mask.
 func renderImagePixelsReference(img image.Image, bounds image.Rectangle, grayscale bool) ([]byte, bool) {
 	width, height := bounds.Dx(), bounds.Dy()
 	rgba := make([]byte, width*height*rgbChannels)
@@ -20,19 +21,20 @@ func renderImagePixelsReference(img image.Image, bounds image.Rectangle, graysca
 
 	for yy := range height {
 		for xx := range width {
-			red, green, blue, alpha := img.At(bounds.Min.X+xx, bounds.Min.Y+yy).RGBA()
+			pixel := color.NRGBAModel.Convert(img.At(bounds.Min.X+xx, bounds.Min.Y+yy)).(color.NRGBA)
+			red, green, blue := pixel.R, pixel.G, pixel.B
 			off := (yy*width + xx) * rgbChannels
 
 			if grayscale {
-				v := byte(lumaR*float64(red>>bitsPerByte) + lumaG*float64(green>>bitsPerByte) + lumaB*float64(blue>>bitsPerByte))
+				v := byte(lumaR*float64(red) + lumaG*float64(green) + lumaB*float64(blue))
 				rgba[off], rgba[off+1], rgba[off+2] = v, v, v
 			} else {
-				rgba[off] = byte(red >> bitsPerByte)
-				rgba[off+1] = byte(green >> bitsPerByte)
-				rgba[off+2] = byte(blue >> bitsPerByte)
+				rgba[off] = red
+				rgba[off+1] = green
+				rgba[off+2] = blue
 			}
 
-			if alpha < maxUint16Val {
+			if pixel.A < maxUint8 {
 				hasAlpha = true
 			}
 		}
@@ -167,5 +169,26 @@ func TestRenderImagePixelsSubImageBounds(t *testing.T) {
 	gotMask, wantMask := renderAlphaMask(sub, bounds), renderAlphaMaskReference(sub, bounds)
 	if !bytes.Equal(gotMask, wantMask) {
 		t.Fatal("sub-image alpha mask differs from the generic path")
+	}
+}
+
+func TestRenderImagePixelsDoesNotApplyAlphaTwice(t *testing.T) {
+	t.Parallel()
+
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 1))
+	for i, alpha := range []uint8{32, 64, 128, 255} {
+		img.SetNRGBA(i, 0, color.NRGBA{R: 47, G: 103, B: 187, A: alpha})
+	}
+	pixels, hasAlpha := renderImagePixels(img, img.Bounds(), false)
+	if !hasAlpha {
+		t.Fatal("alpha mask was lost")
+	}
+	for i := range 4 {
+		if !bytes.Equal(pixels[i*3:i*3+3], []byte{47, 103, 187}) {
+			t.Fatalf("pixel %d RGB=%v, want straight #2f67bb independent of alpha", i, pixels[i*3:i*3+3])
+		}
+	}
+	if got := renderAlphaMask(img, img.Bounds()); !bytes.Equal(got, []byte{32, 64, 128, 255}) {
+		t.Fatalf("mask=%v", got)
 	}
 }

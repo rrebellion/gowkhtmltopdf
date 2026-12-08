@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func (e *engine) markOpsFixed(start, end int) {
@@ -428,7 +428,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty ResolvedStyle, po
 	}
 
 	var chrome []Op
-	radii, radiiY := usedBorderRadiiXY(sty, width, height)
+	radii, radiiY := e.usedBorderRadiiXY(sty, width, height)
 	radius := uniformRadius(radii)
 	// Outset box-shadow paints behind the background so blur rings do not
 	// cover the border box. Inset shadows must paint after the background

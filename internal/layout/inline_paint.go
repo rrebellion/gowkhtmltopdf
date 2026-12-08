@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const (
@@ -134,7 +134,7 @@ func (e *engine) emitInlineText(
 	gapAfter bool, und *undRun,
 ) float64 {
 	child := item.style.Color
-	size := usedFontSize(item.style, e.faceFor(item.style)) * e.scale
+	size := e.textFontSize(item.style)
 	ascent, descent := e.inlineFontMetrics(item.text, item.style)
 
 	if ascent+descent < size*0.5 {
@@ -228,7 +228,7 @@ func (e *engine) emitInlineFaceRuns(
 func (e *engine) paintInlineChrome(style *ResolvedStyle, leftX, baseline, ascent, descent, contentWidth float64) {
 	top := e.inlineChromeTop(style)
 	bottom := e.inlineChromeBottom(style)
-	lh := lineHeightOf(style) * e.scale
+	lh := e.lineHeightOf(style) * e.scale
 	extra := (lh - ascent - descent) / two
 	boxY := baseline - ascent - extra - top
 	boxH := ascent + extra + top + descent + extra + bottom
@@ -239,7 +239,7 @@ func (e *engine) paintInlineChrome(style *ResolvedStyle, leftX, baseline, ascent
 	}
 
 	if style.BGColor[3] > 0 && e.backgroundPaintEnabled(style) {
-		radii, radiiY := usedBorderRadiiXY(*style, boxW, boxH)
+		radii, radiiY := e.usedBorderRadiiXY(*style, boxW, boxH)
 		fill := Op{ //nolint:exhaustruct // intentional zero fields
 			Kind: OpFillRect, X: leftX, Y: boxY, W: boxW, H: boxH,
 			R: style.BGColor[0], G: style.BGColor[1], B: style.BGColor[2], Alpha: style.BGColor[3],
@@ -254,7 +254,7 @@ func (e *engine) paintInlineChrome(style *ResolvedStyle, leftX, baseline, ascent
 		return
 	}
 
-	radii, radiiY := usedBorderRadiiXY(*style, boxW, boxH)
+	radii, radiiY := e.usedBorderRadiiXY(*style, boxW, boxH)
 	radius := uniformRadius(radii)
 
 	if hasRoundedRadii(radii) && uniformRoundedBorder(*style) {
@@ -1514,7 +1514,7 @@ func (e *engine) measureTextFace(cssSheet string, sty *ResolvedStyle) float64 {
 		primary = e.font
 	}
 
-	size := usedFontSize(sty, primary) * e.scale
+	size := e.textFontSize(sty)
 	lstyle := sty.LetterSpacing * e.scale
 	wstyle := sty.WordSpacing * e.scale
 
@@ -1635,7 +1635,7 @@ func (e *engine) measureRuneFace(curRune rune, sty *ResolvedStyle) float64 {
 		return spaceW * tabSize
 	}
 
-	size := sty.FontSize * e.scale
+	size := e.textFontSize(sty)
 	face := e.faceForRune(sty, curRune)
 
 	if face == nil {
@@ -1680,7 +1680,7 @@ func (e *engine) splitTextByFace(cssSheet string, sty *ResolvedStyle) []faceRun 
 		return []faceRun{primaryRun}
 	}
 
-	size := sty.FontSize * e.scale
+	size := e.textFontSize(sty)
 
 	primary := e.faceFor(sty)
 	if primary == nil {
@@ -1773,7 +1773,7 @@ func (e *engine) primaryFaceRun(cssSheet string, sty *ResolvedStyle) (faceRun, b
 		return faceRun{}, false //nolint:exhaustruct // intentional zero fields
 	}
 
-	size := sty.FontSize * e.scale
+	size := e.textFontSize(sty)
 	paintText := stripSoftHyphens(transformInlineText(cssSheet, sty.TextTransform))
 
 	var width float64
@@ -1846,7 +1846,7 @@ func (e *engine) inlineFontMetrics(text string, style *ResolvedStyle) (float64, 
 		return 0, 0
 	}
 
-	size := style.FontSize * e.scale
+	size := e.textFontSize(style)
 	runs := e.splitTextByFace(text, style)
 
 	if len(runs) == 0 {
@@ -1858,6 +1858,9 @@ func (e *engine) inlineFontMetrics(text string, style *ResolvedStyle) (float64, 
 	for _, run := range runs {
 		ascent := e.fontAscentFace(run.face, size)
 		descent := e.fontDescentFace(run.face, size)
+		if style.LineHeight <= 0 {
+			ascent, descent = e.normalFontMetrics(run.face, size)
+		}
 
 		if ascent > maxAscent {
 			maxAscent = ascent

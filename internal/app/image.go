@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/cli"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/imageout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/cli"
+	"github.com/rrebellion/gowkhtmltopdf/internal/imageout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // ErrMultipleImageObjects reports an image command with more than one input

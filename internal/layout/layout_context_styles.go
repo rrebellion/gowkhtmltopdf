@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/errs"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/errs"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // ContextWithStyles renders the document with a caller-provided cascade.
@@ -76,6 +76,8 @@ func layoutContextWithStyles(
 			return nil, fmt.Errorf("layout: style resolution: %w", err)
 		}
 	}
+
+	opts.Zoom = bodyLayoutZoom(root, styles, opts.Zoom)
 
 	var ops []Op
 

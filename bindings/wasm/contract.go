@@ -12,7 +12,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf"
+	"github.com/rrebellion/gowkhtmltopdf"
 )
 
 const (

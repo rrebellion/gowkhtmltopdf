@@ -4,7 +4,7 @@ import "testing"
 
 // TestOutputFixture59ApexDigitalLanding checks the first-page hero, the
 // pricing section, the final navigation item, and the hero image placement.
-// Measurements came from scripts/inspect_pdf_ops.py.
+// Numeric pins refreshed from the regenerated PDF using pdf.ParsePageOps.
 func TestOutputFixture59ApexDigitalLanding(t *testing.T) {
 	committed := readCommittedOps(t, "fixture-59-apex-digital-landing.pdf")
 	fresh := freshOps(t, "fixture-59-apex-digital-landing.html")
@@ -12,13 +12,10 @@ func TestOutputFixture59ApexDigitalLanding(t *testing.T) {
 	assertPageOpsMatch(t, committed, fresh)
 
 	ink := [3]float64{15.0 / 255, 23.0 / 255, 42.0 / 255}
-	assertOpsTextRun(t, committed, 1, "Design and Build",
-		71.433, 654.093, 30, "LiberationSans-Bold", ink)
-	assertOpsTextRun(t, committed, 7, "Transparent Pricing",
-		168.902, 769.365, 27, "LiberationSans-Bold", ink)
-	assertOpsTextRun(t, committed, 9, "Home",
-		162.611, 744.751, 12, "LiberationSans-Regular", [3]float64{148.0 / 255, 163.0 / 255, 184.0 / 255})
-	assertOpsImageBox(t, committed, 1, 28.346, 36.044, 538.587, 717.700)
+	assertOpsTextRun(t, committed, 1, "Design and Build", 62.816, 685.983, 24, "LiberationSans-Bold", ink)
+	assertOpsTextRun(t, committed, 4, "Transparent Pricing", 195.35, 75.679, 21.6, "LiberationSans-Bold", ink)
+	assertOpsTextRun(t, committed, 6, "Home", 189.352, 428.116, 9.6, "LiberationSans-Regular", [3]float64{148.0 / 255, 163.0 / 255, 184.0 / 255})
+	assertOpsImageBox(t, committed, 1, 62.916, 55.364, 468.918, 703.377)
 
-	assertFixtureOpsShape(t, committed, 9, 68, 57, 136, 9, [4]float64{0, 0, 595.28, 841.89})
+	assertFixtureOpsShape(t, committed, 6, 64, 49, 132, 9, [4]float64{0, 0, 595, 842})
 }

@@ -103,7 +103,7 @@ export default function DocumentationPage() {
   const nextDoc = currentIndex >= 0 && currentIndex < docs.length - 1 ? docs[currentIndex + 1] : null
 
   const githubDocFile = DOC_FILE_MAP[docId] || `${docId}.md`
-  const githubUrl = `https://github.com/chinmay-sawant/gowkhtmltopdf/blob/master/documentation/${githubDocFile}`
+  const githubUrl = `https://github.com/rrebellion/gowkhtmltopdf/blob/master/documentation/${githubDocFile}`
 
   useEffect(() => {
     if (!page) return undefined

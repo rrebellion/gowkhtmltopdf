@@ -5,9 +5,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 func TestMulticolParseProps(t *testing.T) { //nolint:cyclop
@@ -224,9 +224,14 @@ body { margin: 0 }
 			continue
 		}
 
-		opH := paintOp.Size * 1.2
+		// Y is the text baseline, not the top of its line box. Only the
+		// glyph descent extends below it; leading may cross a page edge.
+		opH := paintOp.InkDescent
+		if opH <= 0 {
+			t.Fatalf("text %q has no glyph descent", paintOp.Text)
+		}
 		lo := int(paintOp.Y / pageH)
-		hi := int((paintOp.Y + opH) / pageH)
+		hi := int((paintOp.Y + opH - 1e-6) / pageH)
 
 		if hi > lo {
 			t.Fatalf("text %q straddles page at y=%.1f h=%.1f (pages %d-%d)", paintOp.Text, paintOp.Y, opH, lo, hi)

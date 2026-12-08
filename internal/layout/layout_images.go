@@ -8,27 +8,33 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func (e *engine) emitBorders(sty ResolvedStyle, posX, posY, boxW, boxH float64) {
+	// Separate table borders occupy strips inside the cell border box.
+	// PDF strokes are centered, so inset each centerline by half its width.
+	top := e.scalePt(borderPaint(sty.BorderTop))
+	right := e.scalePt(borderPaint(sty.BorderRight))
+	bottom := e.scalePt(borderPaint(sty.BorderBottom))
+	left := e.scalePt(borderPaint(sty.BorderLeft))
 	if !sty.BorderTop.Transparent {
-		e.emitBorderLine(posX, posY, boxW, 0, e.scalePt(borderPaint(sty.BorderTop)), sty.BorderTop.Style,
+		e.emitBorderLine(posX, posY+top/2, boxW, 0, top, sty.BorderTop.Style,
 			sty.BorderTop.Color[0], sty.BorderTop.Color[1], sty.BorderTop.Color[2])
 	}
 
 	if !sty.BorderRight.Transparent {
-		e.emitBorderLine(posX+boxW, posY, 0, boxH, e.scalePt(borderPaint(sty.BorderRight)), sty.BorderRight.Style,
+		e.emitBorderLine(posX+boxW-right/2, posY, 0, boxH, right, sty.BorderRight.Style,
 			sty.BorderRight.Color[0], sty.BorderRight.Color[1], sty.BorderRight.Color[2])
 	}
 
 	if !sty.BorderBottom.Transparent {
-		e.emitBorderLine(posX, posY+boxH, boxW, 0, e.scalePt(borderPaint(sty.BorderBottom)), sty.BorderBottom.Style,
+		e.emitBorderLine(posX, posY+boxH-bottom/2, boxW, 0, bottom, sty.BorderBottom.Style,
 			sty.BorderBottom.Color[0], sty.BorderBottom.Color[1], sty.BorderBottom.Color[2])
 	}
 
 	if !sty.BorderLeft.Transparent {
-		e.emitBorderLine(posX, posY, 0, boxH, e.scalePt(borderPaint(sty.BorderLeft)), sty.BorderLeft.Style,
+		e.emitBorderLine(posX+left/2, posY, 0, boxH, left, sty.BorderLeft.Style,
 			sty.BorderLeft.Color[0], sty.BorderLeft.Color[1], sty.BorderLeft.Color[2])
 	}
 }
@@ -122,19 +128,20 @@ func (e *engine) usedImageSize(
 	return size
 }
 
-// imageAttrDims reads scaled width/height attributes as used pixel dims.
+// imageAttrDims reads scaled width/height attributes as used pixel dims,
+// accepting an optional px suffix for compatibility with legacy HTML.
 func (e *engine) imageAttrDims(node *html.Node) (float64, float64) {
 	if node == nil {
 		return 0, 0
 	}
 
 	attrW := 0.0
-	if v, err := strconv.Atoi(strings.TrimSpace(node.Attribute("width"))); err == nil && v > 0 {
+	if v, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(node.Attribute("width")), "px")); err == nil && v > 0 {
 		attrW = e.scalePt(pxToPt(float64(v)))
 	}
 
 	attrH := 0.0
-	if v, err := strconv.Atoi(strings.TrimSpace(node.Attribute("height"))); err == nil && v > 0 {
+	if v, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(node.Attribute("height")), "px")); err == nil && v > 0 {
 		attrH = e.scalePt(pxToPt(float64(v)))
 	}
 
@@ -557,7 +564,7 @@ func (e *engine) buildHR(n *html.Node, sty ResolvedStyle, availW, posX, posY flo
 		boxNode.w = e.scalePt(sty.Width)
 	}
 
-	boxNode.height = e.scalePt(sty.BorderTop.Width) + e.scalePt(sty.BorderBottom.Width)
+	boxNode.height = e.scalePt(borderPaint(sty.BorderTop)) + e.scalePt(borderPaint(sty.BorderBottom))
 	if boxNode.height <= 0 {
 		boxNode.height = 1
 	}

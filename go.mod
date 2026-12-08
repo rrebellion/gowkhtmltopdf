@@ -1,4 +1,4 @@
-module github.com/chinmay-sawant/gowkhtmltopdf
+module github.com/rrebellion/gowkhtmltopdf
 
 go 1.26
 

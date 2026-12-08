@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 func TestStickyOverflowScrollportNoPageClone(t *testing.T) { //nolint:cyclop,funlen
@@ -812,7 +812,10 @@ func paintFixture31(t *testing.T) (*Result, float64, *pdf.Document) {
 		t.Fatal(err)
 	}
 
-	pageW, pageH := 595.28, 841.89
+	// Use a shorter test page so Row 28 exercises continuation even when
+	// font and line-box metrics change. The production A4 fixture is
+	// checked separately by the convert golden corpus.
+	pageW, pageH := 595.28, 800.0
 	mat := 28.35
 	contentW := pageW - 2*mat
 	contentH := pageH - 2*mat

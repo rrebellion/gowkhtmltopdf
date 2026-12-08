@@ -479,12 +479,12 @@ func TestType0MixedLatinFallbackPDF20(t *testing.T) {
 		t.Errorf("expected %%PDF-2.0 header")
 	}
 
-	if strings.Contains(out, "/FL_u") {
-		t.Fatal("Latin fallback must not grow a Type0 sibling FL_u")
+	if strings.Contains(out, "/U_FL") {
+		t.Fatal("Latin fallback must not grow a Type0 sibling U_FL")
 	}
 
-	if !strings.Contains(out, "/F0_u") {
-		t.Fatal("expected Type0 sibling F0_u for CJK run")
+	if !strings.Contains(out, "/U_F0") {
+		t.Fatal("expected Type0 sibling U_F0 for CJK run")
 	}
 
 	if !strings.Contains(out, "/FL ") {

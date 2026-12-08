@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_call:
 
 jobs:
   test:
@@ -45,12 +46,12 @@ jobs:
       - name: Build gowkhtmltopdf
         run: |
           ver=$(tr -d '[:space:]' < VERSION)
-          CGO_ENABLED=0 go build -ldflags "-X gowkhtmltopdf/internal/cli.Version=${ver}" \
+          CGO_ENABLED=0 go build -ldflags "-X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=${ver}" \
             -o gowkhtmltopdf ./cmd/gowkhtmltopdf
       - name: Build gowkhtmltoimage
         run: |
           ver=$(tr -d '[:space:]' < VERSION)
-          CGO_ENABLED=0 go build -ldflags "-X gowkhtmltopdf/internal/cli.Version=${ver}" \
+          CGO_ENABLED=0 go build -ldflags "-X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=${ver}" \
             -o gowkhtmltoimage ./cmd/gowkhtmltoimage
       - name: Version stamp
         # Avoid awk $N / $$ escaping pitfalls in Actions; compare the Version:
@@ -74,7 +75,7 @@ jobs:
           while IFS= read -r pkg; do
             [ -z "${pkg}" ] && continue
             case "${pkg}" in
-              github.com/chinmay-sawant/gowkhtmltopdf/bindings/c) ;;
+              github.com/rrebellion/gowkhtmltopdf/bindings/c) ;;
               *)
                 echo "purity guard: cgo files outside bindings/c: ${pkg}" >&2
                 status=1

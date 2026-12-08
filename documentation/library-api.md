@@ -1,9 +1,9 @@
 # Go library API
 
-Module path: `github.com/chinmay-sawant/gowkhtmltopdf`.
+Module path: `github.com/rrebellion/gowkhtmltopdf`.
 
 The public API is `Document` / `ImageDocument`, shipped in 0.2.4 and current
-at `VERSION` 0.2.6. `api.go` does not export the v0.2.3 symbols. The
+at `VERSION` 0.3.0. `api.go` does not export the v0.2.3 symbols. The
 old-to-new table is [MIGRATION-0.2.4.md](MIGRATION-0.2.4.md).
 
 A document is data. Conversion is one call:
@@ -32,7 +32,7 @@ import (
     "context"
     "os"
 
-    pdf "github.com/chinmay-sawant/gowkhtmltopdf"
+    pdf "github.com/rrebellion/gowkhtmltopdf"
 )
 
 func main() {
@@ -291,9 +291,9 @@ needs the stages themselves uses three packages. None of them writes a PDF.
 
 ```go
 import (
-    "github.com/chinmay-sawant/gowkhtmltopdf/css"
-    "github.com/chinmay-sawant/gowkhtmltopdf/html"
-    "github.com/chinmay-sawant/gowkhtmltopdf/layout"
+    "github.com/rrebellion/gowkhtmltopdf/css"
+    "github.com/rrebellion/gowkhtmltopdf/html"
+    "github.com/rrebellion/gowkhtmltopdf/layout"
 )
 
 doc, err := html.Parse([]byte(page))
