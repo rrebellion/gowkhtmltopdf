@@ -7,6 +7,11 @@
 # }
 # (enforced by internal/pdf.TestDirectModuleAllowlist).
 
+# Exact PDF byte pins depend on the Go compression implementation. Use the
+# go.mod toolchain by default, even when a newer Go is installed on the host.
+PROJECT_GO_TOOLCHAIN := go$(shell sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN ?= $(PROJECT_GO_TOOLCHAIN)
+
 # Pin golangci-lint for local + CI reproducibility. Override: make lint GOLANGCI_LINT_VERSION=vX.Y.Z
 # Build with the local toolchain (go1.26.4): golangci-lint refuses to run when the
 # binary's Go version is lower than the module's targeted Go version.
@@ -55,12 +60,11 @@ test-race:
 # Runs every linter enabled in .golangci.yml (enable-all), the file-size gate
 # (scripts/check-file-size.sh), then frontend `npm run lint` (ESLint plus
 # src/data content/config checks). Installs the pinned golangci-lint binary
-# into $(go env GOPATH)/bin when missing. Always builds with GOTOOLCHAIN=local
-# so the binary matches go.mod's go1.26 toolchain.
+# into $(go env GOPATH)/bin when missing, using the project toolchain.
 lint:
 	@command -v golangci-lint >/dev/null 2>&1 || { \
 		echo "golangci-lint not found; installing $(GOLANGCI_LINT_VERSION) with local Go toolchain..."; \
-		GOTOOLCHAIN=local go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
+		go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
 	}
 	golangci-lint version
 	golangci-lint run ./...

@@ -45,7 +45,7 @@ Version 0.3.0 starts the fork's release line; review behavior changes before upg
 
 ## Quick start
 
-Requires Go 1.26+.
+Canonical builds and tests use Go 1.26.4 from `go.mod`.
 
 ```sh
 make build

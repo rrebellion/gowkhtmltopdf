@@ -62,20 +62,22 @@ repair-wheel-command = "auditwheel repair --strip -w {dest_dir} {wheel}"
 # ../.. from the package cwd is wrong and can resolve to /.
 before-build = '''
 set -eux
+ROOT="{project}"
+test -f "$ROOT/VERSION"
+test -f "$ROOT/go.mod"
+test -d "$ROOT/bindings/c"
+GOVERSION="$(sed -n 's/^go //p' "$ROOT/go.mod")"
+test -n "$GOVERSION"
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64|amd64) GOPLAT=amd64 ;;
   aarch64|arm64) GOPLAT=arm64 ;;
   *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;;
 esac
-curl -fsSL "https://go.dev/dl/go1.26.0.linux-${GOPLAT}.tar.gz" -o /tmp/gowk-go.tar.gz
+curl -fsSL "https://go.dev/dl/go${GOVERSION}.linux-${GOPLAT}.tar.gz" -o /tmp/gowk-go.tar.gz
 rm -rf /usr/local/go
 tar -C /usr/local -xzf /tmp/gowk-go.tar.gz
 export PATH="/usr/local/go/bin:$PATH"
-ROOT="{project}"
-test -f "$ROOT/VERSION"
-test -f "$ROOT/go.mod"
-test -d "$ROOT/bindings/c"
 OUT="$ROOT/bindings/python/src/gowkhtmltopdf/libgowkhtmltopdf.so"
 mkdir -p "$(dirname "$OUT")"
 (

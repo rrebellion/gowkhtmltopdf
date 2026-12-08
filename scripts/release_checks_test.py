@@ -52,6 +52,27 @@ class ReleaseChecksTest(unittest.TestCase):
         self.assertIn("python3 -m twine check --strict", workflow)
         self.assertIn("sha256sum --check SHA256SUMS", workflow)
 
+    def test_build_toolchains_follow_go_mod(self):
+        module = (ROOT / "go.mod").read_text()
+        minimum = re.search(r"(?m)^go (\S+)$", module).group(1)
+        self.assertRegex(minimum, r"^\d+\.\d+\.\d+$")
+        toolchain = re.search(r"(?m)^toolchain go(\S+)$", module)
+        if toolchain:
+            self.assertEqual(minimum, toolchain.group(1))
+        makefile = (ROOT / "Makefile").read_text()
+        self.assertIn("PROJECT_GO_TOOLCHAIN := go$(shell sed -n 's/^go //p' go.mod)", makefile)
+        self.assertIn("export GOTOOLCHAIN ?= $(PROJECT_GO_TOOLCHAIN)", makefile)
+        for name in ("ci.yml", "release.yml"):
+            with self.subTest(workflow=name):
+                workflow = (ROOT / ".github/workflows" / name).read_text()
+                count = workflow.count("uses: actions/setup-go@")
+                self.assertGreater(count, 0)
+                self.assertEqual(workflow.count("go-version-file: go.mod"), count)
+                self.assertNotRegex(workflow, r"(?m)^\s+go-version:")
+        wheels = (ROOT / "bindings/python/pyproject.toml").read_text()
+        self.assertIn('GOVERSION="$(sed -n \'s/^go //p\' "$ROOT/go.mod")"', wheels)
+        self.assertIn("go${GOVERSION}.linux-${GOPLAT}.tar.gz", wheels)
+
     def make_bundle(self, version="0.3.0", python_version=None):
         python_version = python_version or version
         for name in expected_files(version, python_version):

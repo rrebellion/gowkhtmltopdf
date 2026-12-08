@@ -2,15 +2,18 @@ package gowkhtmltopdf_test
 
 import (
 	"bytes"
+	"runtime"
 	"testing"
+	"time"
 
 	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const (
-	// Renaming the Producer from github.com/chinmay-sawant/gowkhtmltopdf to
-	// github.com/rrebellion/gowkhtmltopdf reduces the PDF size by four bytes.
-	perf3OutputBytesPin = 1583330
+	// Measured with the canonical go.mod toolchain (Go 1.26.4). Go 1.27
+	// changes DEFLATE output; exact compressed sizes are not portable across
+	// Go versions. Run through make test or set GOTOOLCHAIN explicitly.
+	perf3OutputBytesPin = 1595398
 	perf3PageCountPin   = 500
 )
 
@@ -24,6 +27,7 @@ func TestPerf3OutputBytesPin(t *testing.T) {
 	t.Parallel()
 
 	document := libraryBenchmarkPDFDocument(perf3PageCountPin)
+	document.Now = func() time.Time { return time.Unix(0, 0).UTC() }
 
 	var output bytes.Buffer
 	if err := document.WritePDF(t.Context(), &output); err != nil {
@@ -49,6 +53,7 @@ func TestPerf3OutputBytesPin(t *testing.T) {
 	}
 
 	if got := len(pdfBytes); got != perf3OutputBytesPin {
-		t.Fatalf("output-bytes = %d, want %d (page count and ordered text checks passed)", got, perf3OutputBytesPin)
+		t.Fatalf("output-bytes = %d, want %d (toolchain %s; page count and ordered text checks passed; use the go.mod toolchain via make test)",
+			got, perf3OutputBytesPin, runtime.Version())
 	}
 }

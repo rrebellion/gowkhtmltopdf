@@ -7,7 +7,7 @@ Related: [CLI reference](cli.md) · [Library API](library-api.md) ·
 
 ## Requirements
 
-- Go **1.26+** (the module pins `toolchain go1.26.4`)
+- Go **1.26.4** for canonical builds and tests (selected by `go.mod` and Make targets)
 - The first build may download the two allowlisted direct modules in
   [`go.mod`](../go.mod) (`go-text/typesetting`, `tdewolff/canvas`) and their
   transitive graph. After that, builds can run offline from the module cache.

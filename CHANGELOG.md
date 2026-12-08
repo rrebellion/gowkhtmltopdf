@@ -305,7 +305,7 @@ modules recorded in `go.mod`.
 
 ### Added
 
-- **Settings + CLI (phases 0-1):** wkhtmltopdf-compatible flag surface  - 
+- **Settings + CLI (phases 0-1):** wkhtmltopdf-compatible flag surface  -
   global options, `page`/`cover`/`toc` object grammar, `-V`/`--version`,
   exit-code mapping; dotted-name settings model with defaults matching
   pdfsettings.cc.
@@ -326,7 +326,7 @@ modules recorded in `go.mod`.
   PDF outline, internal/external links.
 - **Image converter (phase 7):** `gowkhtmltoimage` PNG/JPEG raster output
   (bitmap-font text, no anti-aliasing - see limits).
-- **Library API (phase 8):** `gowkhtmltopdf` root package  - 
+- **Library API (phase 8):** `gowkhtmltopdf` root package  -
   `NewConverter`/`AddObject`/`Convert`/`Output`,
   `NewImageConverter`, settings `Set`/`Get`.
 - **Release gates (phase 9):** 10-page table-report performance budget

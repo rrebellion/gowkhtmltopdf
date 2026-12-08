@@ -51,7 +51,13 @@ make build
 Raise concurrency only when you have RAM: `make test TEST_P=4 TEST_PARALLEL=4`.
 Do not run bare `go test ./...` on a many-core laptop with ~8 GiB; that is what freezes the machine.
 
-Minimum: recent Go toolchain matching `go.mod`.
+`go.mod` selects the canonical build/test toolchain (currently Go 1.26.4).
+Make targets export that exact `GOTOOLCHAIN` by default, and Actions reads
+the same file. A newer host Go alone does not select the canonical toolchain.
+For direct Go commands, set `GOTOOLCHAIN=go1.26.4` explicitly.
+Exact compressed-PDF byte pins can change with Go's compression implementation;
+revalidate them when changing the toolchain rather than accepting a new size
+without comparison.
 
 ---
 
