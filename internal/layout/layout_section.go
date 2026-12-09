@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/errs"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/errs"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // ResolveStyles runs the same cascade LayoutContext uses. Convert uses it

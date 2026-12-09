@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/layout"
+	"github.com/rrebellion/gowkhtmltopdf/layout"
 )
 
 // boxByID returns the border box for one element id.

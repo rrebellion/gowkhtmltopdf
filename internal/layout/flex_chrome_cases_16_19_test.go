@@ -4,7 +4,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // TestChromeFlexCase16AlignItemsStretch covers the source-faithful WPT input

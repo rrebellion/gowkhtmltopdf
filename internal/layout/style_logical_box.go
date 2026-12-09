@@ -30,9 +30,9 @@ func applyLogicalMarginVerticalRL(style *ResolvedStyle, prop, value string, fsiz
 			style.MarginBottom, style.MarginBottomAuto = marginLenAuto(value, fsize, viewportW)
 		}
 	case propMarginBlockStart:
-		style.MarginRight, style.MarginRightAuto = marginLenAuto(value, fsize, viewportW)
+		style.setMarginRight(value, fsize, viewportW)
 	case propMarginBlockEnd:
-		style.MarginLeft, style.MarginLeftAuto = marginLenAuto(value, fsize, viewportW)
+		style.setMarginLeft(value, fsize, viewportW)
 	default:
 		return false
 	}
@@ -55,9 +55,9 @@ func applyLogicalMarginVerticalLR(style *ResolvedStyle, prop, value string, fsiz
 			style.MarginBottom, style.MarginBottomAuto = marginLenAuto(value, fsize, viewportW)
 		}
 	case propMarginBlockStart:
-		style.MarginLeft, style.MarginLeftAuto = marginLenAuto(value, fsize, viewportW)
+		style.setMarginLeft(value, fsize, viewportW)
 	case propMarginBlockEnd:
-		style.MarginRight, style.MarginRightAuto = marginLenAuto(value, fsize, viewportW)
+		style.setMarginRight(value, fsize, viewportW)
 	default:
 		return false
 	}
@@ -80,11 +80,11 @@ func applyLogicalMarginPair(style *ResolvedStyle, prop, value string, fsize, vie
 					style.MarginBottom, style.MarginBottomAuto = marginLenAuto(end, fsize, viewportW)
 				}
 			} else if style.Direction == cssDirectionRTL {
-				style.MarginRight, style.MarginRightAuto = marginLenAuto(start, fsize, viewportW)
-				style.MarginLeft, style.MarginLeftAuto = marginLenAuto(end, fsize, viewportW)
+				style.setMarginRight(start, fsize, viewportW)
+				style.setMarginLeft(end, fsize, viewportW)
 			} else {
-				style.MarginLeft, style.MarginLeftAuto = marginLenAuto(start, fsize, viewportW)
-				style.MarginRight, style.MarginRightAuto = marginLenAuto(end, fsize, viewportW)
+				style.setMarginLeft(start, fsize, viewportW)
+				style.setMarginRight(end, fsize, viewportW)
 			}
 		}
 	case cssPropMarginBlock:
@@ -104,11 +104,11 @@ func applyLogicalMarginBlockPair(style *ResolvedStyle, value string, fsize, view
 
 	switch style.WritingMode {
 	case writingModeVerticalRL:
-		style.MarginRight, style.MarginRightAuto = marginLenAuto(start, fsize, viewportW)
-		style.MarginLeft, style.MarginLeftAuto = marginLenAuto(end, fsize, viewportW)
+		style.setMarginRight(start, fsize, viewportW)
+		style.setMarginLeft(end, fsize, viewportW)
 	case writingModeVerticalLR:
-		style.MarginLeft, style.MarginLeftAuto = marginLenAuto(start, fsize, viewportW)
-		style.MarginRight, style.MarginRightAuto = marginLenAuto(end, fsize, viewportW)
+		style.setMarginLeft(start, fsize, viewportW)
+		style.setMarginRight(end, fsize, viewportW)
 	default:
 		style.MarginTop, style.MarginTopAuto = marginLenAuto(start, fsize, viewportW)
 		style.MarginBottom, style.MarginBottomAuto = marginLenAuto(end, fsize, viewportW)

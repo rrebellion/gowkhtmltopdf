@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 // TestMathLengthCalcRecursive covers the general calc() grammar: more than

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf/assets"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf/assets"
 )
 
 func TestPaletteDemoTTFHasCPAL(t *testing.T) {

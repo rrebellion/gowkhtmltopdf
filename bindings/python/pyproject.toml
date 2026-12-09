@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gowkhtmltopdf"
-version = "0.2.6"
+version = "0.3.0"
 description = "In-process Python bindings for the gowkhtmltopdf HTML-to-PDF engine via a ctypes-loaded c-shared library"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -30,8 +30,8 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/chinmay-sawant/gowkhtmltopdf"
-Issues = "https://github.com/chinmay-sawant/gowkhtmltopdf/issues"
+Homepage = "https://github.com/rrebellion/gowkhtmltopdf"
+Issues = "https://github.com/rrebellion/gowkhtmltopdf/issues"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -46,12 +46,13 @@ gowkhtmltopdf = ["libgowkhtmltopdf.*", "py.typed"]
 # cibuildwheel (Phase 43). Archs are per-platform: never set a global archs
 # list (macOS rejects Linux's aarch64 name). Linux builds the c-shared library
 # inside the manylinux container via before-build; macOS/Windows override
-# CIBW_BEFORE_BUILD in publish-pypi.yml to scripts/build_cshared_for_wheel.sh.
+# CIBW_BEFORE_BUILD in release.yml to scripts/build_cshared_for_wheel.sh.
 [tool.cibuildwheel]
 # Wheels are tagged py3-none-<plat> (ctypes-loaded native lib, not a CPython
 # extension), so one CPython build per platform is enough for requires-python
 # >=3.8. Building cp38..cp313 would only overwrite the same tag repeatedly.
 build = "cp311-*"
+skip = ["*-musllinux_*"]
 
 [tool.cibuildwheel.linux]
 # Per-job CIBW_ARCHS_LINUX in the workflow selects x86_64 or aarch64.
@@ -62,20 +63,22 @@ repair-wheel-command = "auditwheel repair --strip -w {dest_dir} {wheel}"
 # ../.. from the package cwd is wrong and can resolve to /.
 before-build = '''
 set -eux
+ROOT="{project}"
+test -f "$ROOT/VERSION"
+test -f "$ROOT/go.mod"
+test -d "$ROOT/bindings/c"
+GOVERSION="$(sed -n 's/^go //p' "$ROOT/go.mod")"
+test -n "$GOVERSION"
 ARCH="$(uname -m)"
 case "$ARCH" in
   x86_64|amd64) GOPLAT=amd64 ;;
   aarch64|arm64) GOPLAT=arm64 ;;
   *) echo "unsupported architecture: $ARCH" >&2; exit 1 ;;
 esac
-curl -fsSL "https://go.dev/dl/go1.26.0.linux-${GOPLAT}.tar.gz" -o /tmp/gowk-go.tar.gz
+curl -fsSL "https://go.dev/dl/go${GOVERSION}.linux-${GOPLAT}.tar.gz" -o /tmp/gowk-go.tar.gz
 rm -rf /usr/local/go
 tar -C /usr/local -xzf /tmp/gowk-go.tar.gz
 export PATH="/usr/local/go/bin:$PATH"
-ROOT="{project}"
-test -f "$ROOT/VERSION"
-test -f "$ROOT/go.mod"
-test -d "$ROOT/bindings/c"
 OUT="$ROOT/bindings/python/src/gowkhtmltopdf/libgowkhtmltopdf.so"
 mkdir -p "$(dirname "$OUT")"
 (

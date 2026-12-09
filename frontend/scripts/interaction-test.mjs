@@ -3,10 +3,11 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
 const require = createRequire(import.meta.url)
-const puppeteer = require(join('..', '..', 'scripts', 'puppeteer', 'node_modules', 'puppeteer-core'))
+const puppeteer = await import(pathToFileURL(require.resolve(join('..', '..', 'scripts', 'puppeteer', 'node_modules', 'puppeteer-core'))).href)
 const frontendDir = join(import.meta.dirname, '..')
 const viteCLI = join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')
 const port = 4174
@@ -82,6 +83,60 @@ try {
     assert.ok(scrollAfter.top > scrollBefore.top || scrollAfter.left > scrollBefore.left, `image preview should respond to wheel scrolling: ${JSON.stringify({ scrollBefore, scrollAfter })}`)
 
     console.log('Showcase interaction smoke passed for click-only opening, image zoom, Control shortcuts, and scrolling.')
+
+    // Keep these checks on the built site: Router upgrades must preserve
+    // hash URLs on GitHub Pages as well as client-side navigation.
+    async function waitForRoute(path, selector) {
+      await page.waitForFunction((expected) => window.location.hash === `#${expected}`, {}, path)
+      await page.waitForSelector(selector)
+      if (path.startsWith('/documentation/')) {
+        await page.waitForFunction((expected) => {
+          const activeLink = document.querySelector('.docs-link.active')
+          const breadcrumb = document.querySelector('.docs-breadcrumbs strong')
+          return activeLink?.getAttribute('href') === `#${expected}`
+            && activeLink.textContent.trim() === breadcrumb?.textContent.trim()
+        }, {}, path)
+      }
+    }
+
+    async function openRoute(path, expectedPath, selector) {
+      await page.goto(`${origin}/gowkhtmltopdf/#${path}`, { waitUntil: 'networkidle0' })
+      await waitForRoute(expectedPath, selector)
+    }
+
+    await openRoute('/', '/', '.landing-actions')
+    await page.click('.site-nav-desktop a[href="#/documentation"]')
+    await waitForRoute('/documentation/getting-started', '.docs-breadcrumbs')
+    assert.equal(await page.$eval('.docs-breadcrumbs strong', (element) => element.textContent), 'Getting Started')
+
+    await page.click('a.docs-link[href="#/documentation/cli"]')
+    await waitForRoute('/documentation/cli', '.docs-breadcrumbs')
+    assert.equal(await page.$eval('.docs-breadcrumbs strong', (element) => element.textContent), 'CLI')
+
+    await page.goBack()
+    await waitForRoute('/documentation/getting-started', '.docs-breadcrumbs')
+    await page.goForward()
+    await waitForRoute('/documentation/cli', '.docs-breadcrumbs')
+    await page.reload({ waitUntil: 'networkidle0' })
+    await waitForRoute('/documentation/cli', '.docs-breadcrumbs')
+    assert.equal(await page.$eval('.docs-breadcrumbs strong', (element) => element.textContent), 'CLI')
+
+    await page.click('.site-nav-desktop .nav-search-trigger')
+    await page.waitForSelector('.palette-input')
+    await page.type('.palette-input', 'Architecture & Pipeline')
+    await page.waitForFunction(() => document.querySelector('.palette-item-selected .palette-item-title')?.textContent === 'Architecture & Pipeline')
+    await page.keyboard.press('Enter')
+    await waitForRoute('/documentation/architecture', '.docs-breadcrumbs')
+    await page.waitForSelector('.palette-dialog', { hidden: true })
+
+    await openRoute('/getting-started', '/documentation/getting-started', '.docs-breadcrumbs')
+    await openRoute('/documentation', '/documentation/getting-started', '.docs-breadcrumbs')
+    await openRoute('/missing-navigation-test-page', '/missing-navigation-test-page', '.not-found-page')
+    assert.equal(await page.$eval('.not-found-page h1', (element) => element.textContent), '404 - Page not found')
+    await page.click('.not-found-page a[href="#/"]')
+    await waitForRoute('/', '.landing-actions')
+
+    console.log('Navigation smoke passed for menus, direct links, reload, history, command search, legacy redirects, and 404 recovery.')
   } finally {
     await browser.close()
   }

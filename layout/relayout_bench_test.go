@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/layout"
+	"github.com/rrebellion/gowkhtmltopdf/css"
+	"github.com/rrebellion/gowkhtmltopdf/html"
+	"github.com/rrebellion/gowkhtmltopdf/layout"
 )
 
 // relayoutBenchPage builds a 140-row list with a stylesheet to collect.

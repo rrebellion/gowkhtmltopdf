@@ -3,11 +3,10 @@ package layout
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/svg"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/svg"
 )
 
 const cssTagSVG = "svg"
@@ -18,18 +17,25 @@ const cssTagSVG = "svg"
 // contract as buildImage); painting at (0,0) here left stray SVGs on the
 // masthead and hid logo.png.
 func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY float64, paint bool) *box {
+	return e.buildSizedInlineSVG(node, sty, posX, posY, paint, e.usedInlineSVGSize(node, sty))
+}
+
+func (e *engine) buildSizedInlineSVG(
+	node *html.Node, sty ResolvedStyle, posX, posY float64, paint bool, size imageUsedSize,
+) *box {
 	boxNode := &box{ //nolint:exhaustruct // intentional zero fields
 		node: node, style: e.stylePtr(node), kind: boxKindReplaced, x: posX, y: posY,
 	}
 
-	data := e.serializeInlineSVG(node)
+	data := e.serializeInlineSVGViewport(node, size)
 	ref := &imageRef{src: "#inline-svg"} //nolint:exhaustruct // synthetic raster
-	if png, pw, ph, err := svg.Rasterize(data, 1024); err == nil && len(png) > 0 {
-		ref.data, ref.w, ref.h = png, pw, ph
+	if size.w > 0 && size.h > 0 {
+		if png, pw, ph, err := svg.Rasterize(data, 1024); err == nil && len(png) > 0 {
+			ref.data, ref.w, ref.h = png, pw, ph
+		}
 	}
 	boxNode.img = ref
 
-	size := e.usedInlineSVGSize(node, sty, ref)
 	padL := e.scalePt(sty.PaddingLeft)
 	padR := e.scalePt(sty.PaddingRight)
 	padT := e.scalePt(sty.PaddingTop)
@@ -54,67 +60,6 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 	return boxNode
 }
 
-// usedInlineSVGSize prefers width/height attributes (CSS px), then the
-// raster intrinsic size, then a small fallback.
-func (e *engine) usedInlineSVGSize(node *html.Node, sty ResolvedStyle, ref *imageRef) imageUsedSize {
-	// Attribute lengths are CSS px → pt, then zoomed like other style lengths.
-	wAttr := e.scalePt(parseSVGLengthPx(node.Attribute("width")))
-	hAttr := e.scalePt(parseSVGLengthPx(node.Attribute("height")))
-	if sty.Width >= 0 {
-		wAttr = e.scalePt(sty.Width)
-	} else if sty.WidthPercent >= 0 && e.opts.Width > 0 {
-		wAttr = e.opts.Width * sty.WidthPercent / 100
-	}
-	if sty.Height >= 0 {
-		hAttr = e.scalePt(sty.Height)
-	}
-
-	intrW, intrH := 0.0, 0.0
-	if ref != nil && ref.w > 0 && ref.h > 0 {
-		intrW = e.scalePt(pxToPt(float64(ref.w)))
-		intrH = e.scalePt(pxToPt(float64(ref.h)))
-	}
-	if wAttr <= 0 {
-		wAttr = intrW
-	}
-	if hAttr <= 0 {
-		hAttr = intrH
-	}
-	if wAttr <= 0 {
-		wAttr = e.scalePt(pxToPt(64))
-	}
-	if hAttr <= 0 {
-		hAttr = e.scalePt(pxToPt(28))
-	}
-
-	// Max constraints clamp the used size exactly like usedImageSize does for
-	// <img>: a one-dimensional constraint scales the other axis by the used
-	// ratio, so max-height 100pt on a 200x200 svg yields 100x100.
-	size := imageUsedSize{w: wAttr, h: hAttr}
-	cssW := sty.Width >= 0
-	if sty.WidthPercent >= 0 && e.imageContainingWidth() > 0 {
-		cssW = true
-	}
-	size = clampImageWidth(size, e.imageMaxWidth(sty, cssW))
-	size = clampImageHeight(e, size, sty)
-
-	return size
-}
-
-func parseSVGLengthPx(raw string) float64 {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return 0
-	}
-	raw = strings.TrimSuffix(raw, "px")
-	v, err := strconv.ParseFloat(raw, 64)
-	if err != nil || v <= 0 {
-		return 0
-	}
-
-	return pxToPt(v)
-}
-
 // serializeInlineSVG emits SVG XML for canvas rasterization, baking resolved
 // fill/stroke presentation props onto each element as attributes.
 func (e *engine) serializeInlineSVG(node *html.Node) []byte {
@@ -125,6 +70,10 @@ func (e *engine) serializeInlineSVG(node *html.Node) []byte {
 }
 
 func (e *engine) writeSVGNode(b *strings.Builder, node *html.Node) {
+	e.writeSVGNodeViewport(b, node, nil)
+}
+
+func (e *engine) writeSVGNodeViewport(b *strings.Builder, node *html.Node, viewport *imageUsedSize) {
 	if node == nil {
 		return
 	}
@@ -136,9 +85,13 @@ func (e *engine) writeSVGNode(b *strings.Builder, node *html.Node) {
 		b.WriteString(node.Name)
 		written := map[string]bool{}
 		for k, v := range node.Attrs {
-			if k == "style" {
+			if k == "style" || viewport != nil && (k == "width" || k == "height") {
 				continue
 			}
+			if e.svgComputedPresentation(node, k) {
+				continue
+			}
+			k = svgAttributeName(k)
 			b.WriteByte(' ')
 			b.WriteString(k)
 			b.WriteString(`="`)
@@ -148,6 +101,16 @@ func (e *engine) writeSVGNode(b *strings.Builder, node *html.Node) {
 		}
 		if node.Name == cssTagSVG && !written["xmlns"] {
 			b.WriteString(` xmlns="http://www.w3.org/2000/svg"`)
+		}
+		if viewport != nil {
+			scale := e.scalePt(pxToPt(1))
+			if scale <= 0 {
+				scale = pxToPt(1)
+			}
+			fmt.Fprintf(b, ` width="%g" height="%g"`, viewport.w/scale, viewport.h/scale)
+		}
+		if e.hasStyle(node) {
+			fmt.Fprintf(b, ` color="%s"`, cssColorHex(e.stylePtr(node).Color))
 		}
 		e.writeSVGPresentationAttrs(b, node, written)
 		if len(node.Children) == 0 {
@@ -164,6 +127,63 @@ func (e *engine) writeSVGNode(b *strings.Builder, node *html.Node) {
 	}
 }
 
+// HTML parsing lowercases attribute names, while SVG XML has case-sensitive
+// names. Restore the SVG names understood by rasterizers when serializing.
+func svgAttributeName(name string) string {
+	switch strings.ToLower(name) {
+	case "viewbox":
+		return "viewBox"
+	case "preserveaspectratio":
+		return "preserveAspectRatio"
+	case "gradientunits":
+		return "gradientUnits"
+	case "gradienttransform":
+		return "gradientTransform"
+	case "patternunits":
+		return "patternUnits"
+	case "patterncontentunits":
+		return "patternContentUnits"
+	case "patterntransform":
+		return "patternTransform"
+	case "clippathunits":
+		return "clipPathUnits"
+	case "maskunits":
+		return "maskUnits"
+	case "maskcontentunits":
+		return "maskContentUnits"
+	case "markerwidth":
+		return "markerWidth"
+	case "markerheight":
+		return "markerHeight"
+	case "refx":
+		return "refX"
+	case "refy":
+		return "refY"
+	case "textlength":
+		return "textLength"
+	case "attributename":
+		return "attributeName"
+	case "basefrequency":
+		return "baseFrequency"
+	case "numoctaves":
+		return "numOctaves"
+	case "stddeviation":
+		return "stdDeviation"
+	case "specularconstant":
+		return "specularConstant"
+	case "specularexponent":
+		return "specularExponent"
+	case "kernelmatrix":
+		return "kernelMatrix"
+	case "kernelunitlength":
+		return "kernelUnitLength"
+	case "limitingconeangle":
+		return "limitingConeAngle"
+	default:
+		return name
+	}
+}
+
 func (e *engine) writeSVGPresentationAttrs(b *strings.Builder, node *html.Node, written map[string]bool) {
 	if !e.hasStyle(node) {
 		return
@@ -171,22 +191,34 @@ func (e *engine) writeSVGPresentationAttrs(b *strings.Builder, node *html.Node, 
 
 	st := e.stylePtr(node)
 	if st.FillSet && !written["fill"] {
-		if st.FillOpacity == 0 && st.Fill == [3]float64{} {
+		if st.FillNone {
 			b.WriteString(` fill="none"`)
+		} else if st.FillCurrentColor {
+			fmt.Fprintf(b, ` fill="%s"`, cssColorHex(st.Color))
 		} else {
 			fmt.Fprintf(b, ` fill="%s"`, cssColorHex(st.Fill))
 		}
 	}
-	if st.FillOpacity >= 0 && st.FillOpacity < 1 && !written["fill-opacity"] {
+	if !st.FillNone && st.FillOpacity >= 0 && !written["fill-opacity"] {
 		fmt.Fprintf(b, ` fill-opacity="%g"`, st.FillOpacity)
 	}
 	if st.StrokeSet && !written["stroke"] {
-		fmt.Fprintf(b, ` stroke="%s"`, cssColorHex(st.Stroke))
+		if st.StrokeNone {
+			b.WriteString(` stroke="none"`)
+		} else if st.StrokeCurrentColor {
+			fmt.Fprintf(b, ` stroke="%s"`, cssColorHex(st.Color))
+		} else {
+			fmt.Fprintf(b, ` stroke="%s"`, cssColorHex(st.Stroke))
+		}
 	}
 	if st.StrokeWidthSet && st.StrokeWidth > 0 && !written["stroke-width"] {
 		fmt.Fprintf(b, ` stroke-width="%g"`, st.StrokeWidth)
 	}
-	if st.StrokeOpacity >= 0 && st.StrokeOpacity < 1 && !written["stroke-opacity"] {
+	// Canvas applies stroke-opacity to the transparent default stroke by
+	// replacing its alpha. Emitting it without a stroke invents a black
+	// outline; emitting it after stroke=none resurrects that outline.
+	hasStroke := st.StrokeSet && !st.StrokeNone || written["stroke"]
+	if hasStroke && !st.StrokeNone && st.StrokeOpacity >= 0 && !written["stroke-opacity"] {
 		fmt.Fprintf(b, ` stroke-opacity="%g"`, st.StrokeOpacity)
 	}
 }
@@ -251,9 +283,34 @@ func escapeXML(s string) string {
 // paint=false so emitInlineImage places the bitmap at the line position.
 func (e *engine) collectInlineSVGItem(node *html.Node, sty ResolvedStyle, out *[]inlineItem) {
 	svgBox := e.buildInlineSVG(node, sty, 0, 0, false)
-	*out = append(*out, inlineItem{ //nolint:exhaustruct // intentional zero fields
+	item := inlineItem{ //nolint:exhaustruct // intentional zero fields
 		img: true, w: svgBox.w, h: svgBox.height, style: e.stylePtr(node),
 		imgRef:  svgBox.img,
 		marginL: e.scalePt(sty.MarginLeft), marginR: e.scalePt(sty.MarginRight),
-	})
+	}
+	if factor := e.inlineSVGBodyZoom(node); factor > 0 && factor != 1 {
+		item.paintW = (svgBox.w - e.inlineChromeLeft(&sty) - e.inlineChromeRight(&sty)) / factor
+		item.paintH = (svgBox.height - e.inlineChromeTop(&sty) - e.inlineChromeBottom(&sty)) / factor
+	}
+	*out = append(*out, item)
+}
+
+// inlineSVGBodyZoom returns the body zoom only for SVG without a viewBox.
+// WebKit zooms the replaced-element box but keeps such SVG's user-space
+// drawing at its authored size. SVGs with a viewBox scale their drawing with
+// the viewport and must keep the usual paint dimensions.
+func (e *engine) inlineSVGBodyZoom(node *html.Node) float64 {
+	if inlineSVGViewBoxRatio(node) > 0 {
+		return 1
+	}
+	for parent := node; parent != nil; parent = parent.Parent {
+		if parent.Name == "body" {
+			style := e.stylePtr(parent)
+			if style != nil && style.Zoom > 0 && style.Zoom != 1 {
+				return style.Zoom
+			}
+			return 1
+		}
+	}
+	return 1
 }

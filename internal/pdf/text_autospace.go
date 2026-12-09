@@ -33,12 +33,12 @@ func (c *Content) TextShowLanguageFeaturesWithAutospace(
 }
 
 func (c *Content) emitTextRunsWithAutospace(runs []textRun, gap float64) {
-	base := trimUnicodeFontSuffix(c.curFont)
+	base := trimUnicodeFontPrefix(c.curFont)
 	var prev rune
 
 	for _, runVal := range runs {
 		if runVal.type0 {
-			if c.curFont != base && c.curFont != base+"_u" {
+			if c.curFont != base && c.curFont != unicodeFontName(base) {
 				c.SetFont(base, c.curSize)
 			}
 
@@ -93,8 +93,8 @@ func (c *Content) textShowType0WithAutospace(str string, gap float64, prev rune)
 		return prev
 	}
 
-	base := trimUnicodeFontSuffix(c.curFont)
-	uname := base + "_u"
+	base := trimUnicodeFontPrefix(c.curFont)
+	uname := unicodeFontName(base)
 	if f := c.fontFiles[base]; f != nil {
 		c.UseEmbeddedFont(uname, f)
 	} else if f := c.fontFiles[c.curFont]; f != nil && c.curFont == uname {
@@ -127,9 +127,9 @@ func (c *Content) textShowType0WithAutospace(str string, gap float64, prev rune)
 	return prev
 }
 
-func trimUnicodeFontSuffix(name string) string {
-	if len(name) >= 2 && name[len(name)-2:] == "_u" {
-		return name[:len(name)-2]
+func trimUnicodeFontPrefix(name string) string {
+	if len(name) >= 2 && name[:2] == "U_" {
+		return name[2:]
 	}
 
 	return name

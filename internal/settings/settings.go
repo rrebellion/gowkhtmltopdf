@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdfprofile"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdfprofile"
 )
 
 const (

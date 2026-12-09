@@ -10,8 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/app"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/cli"
+	"github.com/rrebellion/gowkhtmltopdf/internal/app"
+	"github.com/rrebellion/gowkhtmltopdf/internal/cli"
 )
 
 func main() {

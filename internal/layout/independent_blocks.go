@@ -1,10 +1,13 @@
 package layout
 
 import (
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
-const htmlRootName = "html"
+const (
+	htmlRootName = "html"
+	htmlBodyTag  = "body"
+)
 
 // IndependentBlocks reports an ordered, gap-free run of in-flow body children
 // that can be laid out one at a time. It fails closed: any child that is
@@ -65,7 +68,7 @@ func documentBody(root *html.Node) *html.Node {
 		return nil
 	}
 
-	if root.Type == html.ElementNode && root.Name == "body" {
+	if root.Type == html.ElementNode && root.Name == htmlBodyTag {
 		return root
 	}
 

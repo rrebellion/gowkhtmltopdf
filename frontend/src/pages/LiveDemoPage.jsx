@@ -15,8 +15,8 @@ const INITIAL_HTML = '<!DOCTYPE html>\n<html>\n<body>\n  <h1>Hello from the live
 const INITIAL_CSS = `@page { size: A4; margin: 18mm; }
 body { color: #20242b; font-family: sans-serif; font-size: 12pt; }
 h1 { color: #1f4b99; }`
-const GITHUB_TREE_URL = 'https://api.github.com/repos/chinmay-sawant/gowkhtmltopdf/git/trees/master?recursive=1'
-const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/chinmay-sawant/gowkhtmltopdf/master/'
+const GITHUB_TREE_URL = 'https://api.github.com/repos/rrebellion/gowkhtmltopdf/git/trees/master?recursive=1'
+const GITHUB_RAW_BASE = 'https://raw.githubusercontent.com/rrebellion/gowkhtmltopdf/master/'
 
 const htmlAttribute = (tag, name) => tag.match(new RegExp(`${name}\\s*=\\s*["']([^"']+)["']`, 'i'))?.[1] || ''
 

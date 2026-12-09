@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // TestMixedBorderCalloutKeepsNaturalHeight guards fixture-43 page 2: a box

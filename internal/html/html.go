@@ -300,6 +300,10 @@ func (b *treeBuilder) mergeRootElement(name string) bool {
 // autoCloseOpen pops every open element that the start tag closes, and ends
 // the row when a new <td>/<th> follows an open cell.
 func (b *treeBuilder) autoCloseOpen(name string) {
+	if startsParagraphClosingBlock(name) {
+		b.closeParagraphInButtonScope()
+	}
+
 	closedCell := false
 
 	for len(b.stack) > 1 {
@@ -336,10 +340,22 @@ func applyAttributes(node *Node, attrs []string) {
 }
 
 // closeElement pops the open-element stack back to (and including) the
-// first element with name; a stray end tag is a no-op. Token data is already
-// lowercased by the tokenizer.
+// first element with name. Stray end tags are ignored except </p>, which
+// inserts an empty paragraph. Token data is already lowercased by the tokenizer.
 func (b *treeBuilder) closeElement(data string) {
 	name := data
+	if name == "p" {
+		if !b.closeParagraphInButtonScope() {
+			// HTML's in-body rule inserts an empty paragraph for a stray </p>.
+			depth := len(b.stack)
+			b.openElement(token{kind: tokStart, data: "p"})
+			if len(b.stack) > depth {
+				b.stack = b.stack[:len(b.stack)-1]
+			}
+		}
+
+		return
+	}
 
 	for i := len(b.stack) - 1; i > 0; i-- {
 		if b.stack[i].Name == name {

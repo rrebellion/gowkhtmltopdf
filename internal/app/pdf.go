@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/cli"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/errs"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/cli"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/errs"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // DefaultTOCXSL returns the built-in TOC stylesheet description used by

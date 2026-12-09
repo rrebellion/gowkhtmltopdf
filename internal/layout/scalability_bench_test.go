@@ -5,12 +5,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
-//nolint:wsl // fixture assembly groups source fragments for readability.
 func scalabilityFixture(tb testing.TB, count int) (*html.Node, *css.Stylesheet) {
 	tb.Helper()
 

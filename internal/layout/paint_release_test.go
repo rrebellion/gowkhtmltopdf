@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // TestPaintReleasesPaginationIndexesAfterReaders pins the PDF-05 release

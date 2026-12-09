@@ -3,7 +3,7 @@ package layout_test
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/layout"
+	"github.com/rrebellion/gowkhtmltopdf/layout"
 )
 
 const stateSource = `

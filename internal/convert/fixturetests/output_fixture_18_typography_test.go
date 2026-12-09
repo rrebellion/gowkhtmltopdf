@@ -21,26 +21,32 @@ func TestOutputFixture18Typography(t *testing.T) {
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 	bodyColor := [3]float64{34.0 / 255, 34.0 / 255, 34.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Heading level 1 - document title",
-		28.346, 794.253, 18, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "italic via em",
-		209.494, 650.677, 10, "LiberationSans-Italic", bodyColor)
-	assertOpsTextRun(t, committed, 1, "small text",
-		144.543, 636.177, 8.33, "LiberationSans-Regular", bodyColor)
-	assertOpsStrokeSegment(t, committed, 1,
-		29.471, 573.463, 29.471, 546.713, headingBlue, 2.25)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Heading level 1 - document title",
+		28.346,
+		798.111,
+		14.4,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
+	assertOpsTextRun(t, committed, 1, "italic via em", 173.264, 683.25, 8, "LiberationSans-Italic", bodyColor)
+	assertOpsTextRun(t, committed, 1, "small text", 539.671, 683.25, 6.664, "LiberationSans-Regular", bodyColor)
+	assertOpsStrokeSegment(t, committed, 1, 29.246, 621.479, 29.246, 611.679, headingBlue, 1.8)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1 page and 1 mediabox",
 			committed.Pages, len(committed.MediaBoxes))
 	}
 
-	if len(committed.Texts) != 35 {
-		t.Errorf("text runs = %d, want 35", len(committed.Texts))
+	if len(committed.Texts) != 34 {
+		t.Errorf("text runs = %d, want 34", len(committed.Texts))
 	}
 
-	if len(committed.Strokes) != 5 {
-		t.Errorf("strokes = %d, want 5", len(committed.Strokes))
+	if len(committed.Strokes) != 4 {
+		t.Errorf("strokes = %d, want 4", len(committed.Strokes))
 	}
 
 	if len(committed.Fills) != 0 {

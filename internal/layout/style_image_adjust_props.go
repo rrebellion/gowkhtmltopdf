@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 // Image adjustment support group: image-orientation, image-resolution,
@@ -76,7 +76,7 @@ func applyImageAdjustProps(
 
 func parseObjectFit(raw string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "fill", "contain", "cover", "none", "scale-down":
+	case objectFitFill, "contain", "cover", "none", "scale-down":
 		return strings.ToLower(strings.TrimSpace(raw)), true
 	default:
 		return "", false

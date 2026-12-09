@@ -76,7 +76,8 @@ func jpegLengthMarkers(buf byte) bool {
 
 // isJPEG reports whether data looks like a JPEG stream.
 func isJPEG(data []byte) bool {
-	return len(data) > 4 && data[0] == 0xFF && data[1] == 0xD8 && data[len(data)-2] == 0xFF && data[len(data)-1] == 0xD9
+	return len(data) > 4 && data[0] == 0xFF && data[1] == 0xD8 &&
+		data[len(data)-2] == 0xFF && data[len(data)-1] == 0xD9
 }
 
 // isSOFMarker reports whether marker byte is a start-of-frame marker that
@@ -414,20 +415,21 @@ func (c *Content) emitPNGXObject(name string, width, height int, rgba, mask []by
 	c.imageUses[name] = ref.String()
 }
 
-// storeRGBAPixel folds one premultiplied 16-bit sample tuple into the RGB
-// output buffer, applying the grayscale luma fold when requested. Sharing
+// storeRGBAPixel folds one straight (not alpha-premultiplied) sample into the
+// RGB output buffer, applying the grayscale luma fold when requested. Sharing
 // this math keeps the concrete fast paths bit-exact with the generic At path.
 func storeRGBAPixel(out []byte, off int, red, green, blue uint32, grayscale bool) {
+	red8, green8, blue8 := byte(red>>bitsPerByte), byte(green>>bitsPerByte), byte(blue>>bitsPerByte)
 	if grayscale {
-		v := byte(lumaR*float64(red>>bitsPerByte) + lumaG*float64(green>>bitsPerByte) + lumaB*float64(blue>>bitsPerByte))
+		v := byte(lumaR*float64(red8) + lumaG*float64(green8) + lumaB*float64(blue8))
 		out[off], out[off+1], out[off+2] = v, v, v
 
 		return
 	}
 
-	out[off] = byte(red >> bitsPerByte)
-	out[off+1] = byte(green >> bitsPerByte)
-	out[off+2] = byte(blue >> bitsPerByte)
+	out[off] = red8
+	out[off+1] = green8
+	out[off+2] = blue8
 }
 
 // renderImagePixels folds the image into an RGB byte slice, returning
@@ -458,6 +460,7 @@ func renderRGBAPixels(src *image.RGBA, bounds image.Rectangle, rgba []byte, gray
 	for yy := range height {
 		for xx := range width {
 			red, green, blue, alpha := src.RGBAAt(bounds.Min.X+xx, bounds.Min.Y+yy).RGBA()
+			red, green, blue = straightImageRGB(red, green, blue, alpha)
 			storeRGBAPixel(rgba, (yy*width+xx)*rgbChannels, red, green, blue, grayscale)
 
 			if alpha < maxUint16Val {
@@ -477,10 +480,11 @@ func renderNRGBAPixels(src *image.NRGBA, bounds image.Rectangle, rgba []byte, gr
 
 	for yy := range height {
 		for xx := range width {
-			red, green, blue, alpha := src.NRGBAAt(bounds.Min.X+xx, bounds.Min.Y+yy).RGBA()
+			pixel := src.NRGBAAt(bounds.Min.X+xx, bounds.Min.Y+yy)
+			red, green, blue := uint32(pixel.R)<<bitsPerByte, uint32(pixel.G)<<bitsPerByte, uint32(pixel.B)<<bitsPerByte
 			storeRGBAPixel(rgba, (yy*width+xx)*rgbChannels, red, green, blue, grayscale)
 
-			if alpha < maxUint16Val {
+			if pixel.A < maxUint8 {
 				hasAlpha = true
 			}
 		}
@@ -499,6 +503,7 @@ func renderGenericPixels(img image.Image, bounds image.Rectangle, rgba []byte, g
 	for yy := range height {
 		for xx := range width {
 			red, green, blue, alpha := img.At(bounds.Min.X+xx, bounds.Min.Y+yy).RGBA()
+			red, green, blue = straightImageRGB(red, green, blue, alpha)
 			storeRGBAPixel(rgba, (yy*width+xx)*rgbChannels, red, green, blue, grayscale)
 
 			if alpha < maxUint16Val {
@@ -508,6 +513,22 @@ func renderGenericPixels(img image.Image, bounds image.Rectangle, rgba []byte, g
 	}
 
 	return hasAlpha
+}
+
+// PDF's SMask supplies alpha independently. Storing Go's premultiplied RGB
+// beside that mask would apply alpha twice and darken antialiased edges.
+func straightImageRGB(red, green, blue, alpha uint32) (uint32, uint32, uint32) {
+	if alpha == 0 {
+		return 0, 0, 0
+	}
+
+	if alpha != maxUint16Val {
+		red = red * maxUint16Val / alpha
+		green = green * maxUint16Val / alpha
+		blue = blue * maxUint16Val / alpha
+	}
+
+	return red, green, blue
 }
 
 // renderAlphaMask extracts an 8-bit alpha mask (0 = transparent). The same

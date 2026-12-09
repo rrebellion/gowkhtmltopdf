@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf/assets"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf/assets"
 )
 
 // bundledFace identifies one embedded default face and its accessor.

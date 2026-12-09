@@ -1,5 +1,5 @@
-const BASE = 'https://github.com/chinmay-sawant/gowkhtmltopdf/tree/master/output'
-const GOLDEN_BASE = 'https://github.com/chinmay-sawant/gowkhtmltopdf/tree/master/testdata/golden'
+const BASE = 'https://github.com/rrebellion/gowkhtmltopdf/tree/master/output'
+const GOLDEN_BASE = 'https://github.com/rrebellion/gowkhtmltopdf/tree/master/testdata/golden'
 
 export const SHOWCASE_CATEGORIES = [
   'Invoices & receipts',

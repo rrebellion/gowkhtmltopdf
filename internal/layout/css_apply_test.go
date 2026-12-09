@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func TestWordSpacingInherits(t *testing.T) {
@@ -314,10 +314,12 @@ func TestFontShorthand(t *testing.T) {
 	root := mustParse(t, `<html><body>
 		<div class="sh">x</div>
 		<div class="full">y</div>
+		<div class="reset">z</div>
 	</body></html>`)
 	styles := resolveStyles(root, []*css.Stylesheet{sheet(t, `
 		.sh { font: 16pt/1.5 Helvetica, Arial, sans-serif }
 		.full { font: italic bold 14pt/20pt serif }
+		.reset { line-height: 24pt; font: 14pt serif }
 	`)}, "print", testViewport, 800)
 
 	sh := styleByClass(t, styles, "sh")
@@ -348,6 +350,11 @@ func TestFontShorthand(t *testing.T) {
 
 	if !near(full.LineHeight, 20) {
 		t.Fatalf("font shorthand line-height = %.2f, want 20", full.LineHeight)
+	}
+
+	reset := styleByClass(t, styles, "reset")
+	if reset.LineHeight != 0 {
+		t.Fatalf("font shorthand line-height = %.2f, want normal (0)", reset.LineHeight)
 	}
 }
 

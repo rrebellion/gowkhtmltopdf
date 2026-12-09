@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 const (
@@ -313,24 +313,24 @@ func setFourMargin(sty *ResolvedStyle, value string, fsize, ctxW float64) {
 		return
 	case 1:
 		sty.MarginTop, sty.MarginTopAuto = marginLenAuto(val[0], fsize, ctxW)
-		sty.MarginRight, sty.MarginRightAuto = marginLenAuto(val[0], fsize, ctxW)
+		sty.setMarginRight(val[0], fsize, ctxW)
 		sty.MarginBottom, sty.MarginBottomAuto = marginLenAuto(val[0], fsize, ctxW)
-		sty.MarginLeft, sty.MarginLeftAuto = marginLenAuto(val[0], fsize, ctxW)
+		sty.setMarginLeft(val[0], fsize, ctxW)
 	case 2:
 		sty.MarginTop, sty.MarginTopAuto = marginLenAuto(val[0], fsize, ctxW)
-		sty.MarginRight, sty.MarginRightAuto = marginLenAuto(val[1], fsize, ctxW)
+		sty.setMarginRight(val[1], fsize, ctxW)
 		sty.MarginBottom, sty.MarginBottomAuto = marginLenAuto(val[0], fsize, ctxW)
-		sty.MarginLeft, sty.MarginLeftAuto = marginLenAuto(val[1], fsize, ctxW)
+		sty.setMarginLeft(val[1], fsize, ctxW)
 	case 3:
 		sty.MarginTop, sty.MarginTopAuto = marginLenAuto(val[0], fsize, ctxW)
-		sty.MarginRight, sty.MarginRightAuto = marginLenAuto(val[1], fsize, ctxW)
+		sty.setMarginRight(val[1], fsize, ctxW)
 		sty.MarginBottom, sty.MarginBottomAuto = marginLenAuto(val[2], fsize, ctxW)
-		sty.MarginLeft, sty.MarginLeftAuto = marginLenAuto(val[1], fsize, ctxW)
+		sty.setMarginLeft(val[1], fsize, ctxW)
 	default:
 		sty.MarginTop, sty.MarginTopAuto = marginLenAuto(val[0], fsize, ctxW)
-		sty.MarginRight, sty.MarginRightAuto = marginLenAuto(val[1], fsize, ctxW)
+		sty.setMarginRight(val[1], fsize, ctxW)
 		sty.MarginBottom, sty.MarginBottomAuto = marginLenAuto(val[2], fsize, ctxW)
-		sty.MarginLeft, sty.MarginLeftAuto = marginLenAuto(val[3], fsize, ctxW)
+		sty.setMarginLeft(val[3], fsize, ctxW)
 	}
 }
 
@@ -373,7 +373,10 @@ func setFour(_ *ResolvedStyle, value string, top, right, bottom, left *float64, 
 }
 
 func parseBorder(value string, fsize float64, current [3]float64) (border, bool) { //nolint:cyclop
-	var boxNode border
+	// border-color's initial value is currentColor, including when it comes
+	// from a border shorthand that does not name a color.
+	boxNode := border{Color: current}
+	hasWidth := false
 
 	for start := 0; ; {
 		face, next, ok := nextSpaceToken(value, start)
@@ -393,6 +396,7 @@ func parseBorder(value string, fsize float64, current [3]float64) (border, bool)
 				boxNode.Color = [3]float64{float64(r) / 255, float64(g) / 255, float64(bb) / 255}
 				boxNode.Transparent = a <= 0
 			} else if v, unit, ok := css.ParseLength(face); ok {
+				hasWidth = true
 				boxNode.Width = v
 				if pt, converted := lengthToPt(v, unit, fsize); converted {
 					boxNode.PaintWidth = pt
@@ -407,7 +411,7 @@ func parseBorder(value string, fsize float64, current [3]float64) (border, bool)
 		boxNode.Style = solidKeyword
 	}
 
-	if boxNode.Width == 0 {
+	if !hasWidth {
 		boxNode.Width = 1
 		boxNode.PaintWidth = 1
 	}
@@ -1739,12 +1743,15 @@ var uaDecls = map[string][]css.Declaration{ //nolint:gochecknoglobals // static 
 	},
 	"thead": {
 		{Prop: "display", Value: "table-header-group"}, //nolint:exhaustruct // intentional zero fields
+		{Prop: "vertical-align", Value: "middle"},      //nolint:exhaustruct // intentional zero fields
 	},
 	"tfoot": {
 		{Prop: "display", Value: "table-footer-group"}, //nolint:exhaustruct // intentional zero fields
+		{Prop: "vertical-align", Value: "middle"},      //nolint:exhaustruct // intentional zero fields
 	},
 	"tbody": {
 		{Prop: "display", Value: "table-row-group"}, //nolint:exhaustruct // intentional zero fields
+		{Prop: "vertical-align", Value: "middle"},   //nolint:exhaustruct // intentional zero fields
 	},
 	"tr": {
 		{Prop: "display", Value: "table-row"}, //nolint:exhaustruct // intentional zero fields
@@ -1868,7 +1875,7 @@ var uaDecls = map[string][]css.Declaration{ //nolint:gochecknoglobals // static 
 		{Prop: "background-color", Value: "#ffffff"}, //nolint:exhaustruct // intentional zero fields
 	},
 	"br": {
-		{Prop: "display", Value: "block"}, //nolint:exhaustruct // intentional zero fields
+		{Prop: "display", Value: "inline"}, //nolint:exhaustruct // intentional zero fields
 	},
 }
 

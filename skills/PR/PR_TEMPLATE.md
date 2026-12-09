@@ -1,6 +1,6 @@
 # gowkhtmltopdf - Pull Request Template
 
-Use this document when authoring GitHub pull requests for [chinmay-sawant/gowkhtmltopdf](https://github.com/chinmay-sawant/gowkhtmltopdf). Copy the sections below into the PR description and fill in each section. Delete guidance comments before submitting.
+Use this document when authoring GitHub pull requests for [rrebellion/gowkhtmltopdf](https://github.com/rrebellion/gowkhtmltopdf). Copy the sections below into the PR description and fill in each section. Delete guidance comments before submitting.
 
 ---
 

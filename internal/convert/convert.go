@@ -7,17 +7,17 @@ import (
 	"io"
 	"time"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert/prepare"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert/render"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/errs"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/line"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/outline"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdfprofile"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert/prepare"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert/render"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/errs"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/line"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf/internal/outline"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdfprofile"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // mmToPt converts millimetres to PostScript points.
@@ -442,6 +442,10 @@ func newHFGeom(glob settings.PdfGlobal) (hfGeom, error) {
 		marginLeft:   glob.Margin.Left * mmToPt,
 		marginRight:  glob.Margin.Right * mmToPt,
 	}
+	if glob.Size.Width <= 0 || glob.Size.Height <= 0 {
+		geom.usePrinterGrid()
+	}
+
 	geom.recomputeContent()
 
 	return geom, nil
@@ -752,7 +756,7 @@ func (st *objectState) bodyLayoutOpts(render objectRenderContext) layout.Options
 		Registry:           render.registry,
 		Sheets:             render.sheets,
 		Media:              media,
-		Zoom:               render.zoom,
+		Zoom:               printLayoutZoom(render.zoom, render.global.SmartShrinking),
 		Images:             render.imagesFn,
 		Background:         render.global.Background,
 		PrintLinkUnderline: render.printLinkUnderline,

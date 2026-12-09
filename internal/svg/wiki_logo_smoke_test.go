@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/svg"
+	"github.com/rrebellion/gowkhtmltopdf/internal/svg"
 )
 
 func TestRasterizeWikiWordmark(t *testing.T) {

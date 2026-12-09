@@ -2,7 +2,7 @@
 
 ## What this is
 
-`gowkhtmltopdf` on PyPI is an in-process Python binding for this repo's
+`gowkhtmltopdf` is an in-process Python binding for this repo's
 HTML-to-PDF and HTML-to-image engine. Your Python process loads one shared
 library (`libgowkhtmltopdf.so`, `libgowkhtmltopdf.dylib`, or
 `libgowkhtmltopdf.dll`) through `ctypes` and calls it directly. No subprocess,
@@ -21,15 +21,28 @@ Two facts frame everything else on this page:
 
 ## Install
 
+This fork distributes wheels through
+[GitHub Releases](https://github.com/rrebellion/gowkhtmltopdf/releases), not
+PyPI. After `v0.3.0` is published, download the `.whl` matching your operating
+system and architecture, plus `SHA256SUMS`. Check the downloaded wheel's SHA256
+against its entry in that file before installing it.
+
+For example, after downloading the Linux x86_64 wheel:
+
 ```sh
-pip install gowkhtmltopdf
+python -m pip install ./gowkhtmltopdf-0.3.0-py3-none-manylinux_2_28_x86_64.whl
 ```
 
+Use the exact wheel filename shown in the release; repaired wheels may include
+additional platform tags. Plain `pip install gowkhtmltopdf` fetches the
+upstream package, not this fork. Pin the release URL or downloaded wheel in
+your project rather than using a moving `latest` link.
+
 Linux x86_64 and aarch64 wheels (`manylinux_2_28`), macOS arm64
-(`macos-latest`), and Windows wheels are built by the `publish-pypi.yml`
-workflow on each `v*` tag. If no wheel matches your platform yet, install the
-sdist after building the shared
-library yourself: see [Build the shared library yourself](#build-the-shared-library-yourself).
+(`macos-latest`), and Windows AMD64 wheels are built by `release.yml`
+on each `v*` tag. If no wheel matches your platform, build the shared library
+from the matching repository tag, then install the Python package:
+see [Build the shared library yourself](#build-the-shared-library-yourself).
 
 From a repo checkout:
 
@@ -293,7 +306,7 @@ Three numbers identify what you are running:
 
 | Value | Meaning | Today |
 |-------|---------|-------|
-| `gowkhtmltopdf.__version__` | Project release, tracks the repo `VERSION` file | `0.2.6` |
+| `gowkhtmltopdf.__version__` | Project release, tracks the repo `VERSION` file | `0.3.0` |
 | `gowkhtmltopdf.library_version` | wkhtmltopdf settings-surface identifier the engine mirrors (`api.go:23`) | `0.12.7-dev` |
 | `GOWKHTMLTOPDF_ABI_VERSION` | Raw ABI level in `bindings/c/include/gowkhtmltopdf.h` | `1` |
 
@@ -324,7 +337,7 @@ Or directly:
 
 ```sh
 CGO_ENABLED=1 go build -buildmode=c-shared \
-  -ldflags "-X github.com/chinmay-sawant/gowkhtmltopdf/bindings/c.libVersion=$(cat VERSION)" \
+  -ldflags "-X main.libVersion=$(cat VERSION)" \
   -o dist/libgowkhtmltopdf.so ./bindings/c
 ```
 
@@ -347,18 +360,19 @@ Building the sdist requires setuptools >= 61.
 
 ## Platforms
 
-Wheels come from the repo's `publish-pypi.yml` workflow:
+Wheels come from the repo's `release.yml` workflow and are attached to the
+GitHub Release only after the required checks and builds pass:
 
 | Platform | Availability |
 |----------|--------------|
-| Linux x86_64, `manylinux_2_28` | Day 1 |
+| Linux x86_64, `manylinux_2_28` | Tag `v*` wheels |
 | Linux aarch64 (`manylinux_2_28`) | Tag `v*` wheels |
 | macOS arm64 (`macos-latest`) | Tag `v*` wheels |
 | Windows x86_64 | Tag `v*` wheels |
 
-The sdist carries the Go sources and the contract header, so any platform
-with Go and a C toolchain can rebuild the library locally using the commands
-above.
+The Python source archive is not a standalone copy of the Go engine. Use the
+matching repository tag for the Go sources and C header when rebuilding the
+shared library locally.
 
 ## Benchmarks and architecture sample
 

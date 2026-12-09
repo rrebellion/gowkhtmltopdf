@@ -3,7 +3,7 @@ package pdf
 import (
 	"errors"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdfprofile"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdfprofile"
 )
 
 // PDFVersion identifies a supported or reserved PDF version.

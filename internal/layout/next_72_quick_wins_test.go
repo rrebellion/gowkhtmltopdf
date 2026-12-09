@@ -8,7 +8,7 @@ import (
 	"image/png"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 func TestGridGapAliasesMatchGap(t *testing.T) {
@@ -201,21 +201,19 @@ func TestObjectPositionRightBottom(t *testing.T) {
 		"width:40pt;height:40pt;object-fit:none;object-position:right bottom", data)
 	img := imgAdjustSingleImage(t, res)
 
-	// 10px → 7.5pt intrinsic; body margin is 6pt so the 40pt content box
-	// ends at 46pt. right/bottom object-position pins the image there.
+	// 10px becomes 7.5pt intrinsic. Check alignment against the replaced
+	// element's box, independent of print-start body-margin handling.
 	if img.W < 6 || img.W > 9 || img.H < 6 || img.H > 9 {
 		t.Fatalf("none size = %.1fx%.1f, want ~7.5", img.W, img.H)
 	}
 
-	right := img.X + img.W
-	bottom := img.Y + img.H
-
-	if right < 44 || right > 48 {
-		t.Fatalf("right edge = %.1f, want ~46 (6pt margin + 40pt box)", right)
+	body := findBox(t, res, "body")
+	if !near(img.X+img.W, body.x+40) {
+		t.Fatalf("right edge = %.1f, want box right %.1f", img.X+img.W, body.x+40)
 	}
 
-	if bottom < 44 || bottom > 48 {
-		t.Fatalf("bottom edge = %.1f, want ~46", bottom)
+	if !near(img.Y+img.H, body.y+40) {
+		t.Fatalf("bottom edge = %.1f, want box bottom %.1f", img.Y+img.H, body.y+40)
 	}
 }
 
