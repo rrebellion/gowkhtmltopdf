@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // TestTableCellTransformedChipStaysInStage locks the fixture-62 Effect-cell

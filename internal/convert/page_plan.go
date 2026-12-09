@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert/render"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert/render"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // percent rounds i/n to a 0-100 percentage.

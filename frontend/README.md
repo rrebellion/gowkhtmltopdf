@@ -28,7 +28,7 @@ What the site ships:
   The sample picker loads five curated templates from `public/wasm/samples/`
   and, when GitHub is reachable, the golden fixture corpus from the repository.
   The WASM adapter ships in 0.2.6
-  (`plans/0.2.6/86-canonical-0.2.6-wasm.md`); `VERSION` in this tree is 0.2.6.
+  (`plans/0.2.6/86-canonical-0.2.6-wasm.md`); `VERSION` in this tree is 0.3.0.
 - **Issue dossier** (`/dossier`): all 1,329 open `wkhtmltopdf/wkhtmltopdf`
   issues classified 469 implemented / 298 partial / 562 not implemented, with
   cited evidence on every row. The 100 newest rows carry hand-written
@@ -156,6 +156,9 @@ entry in the `DOCS` list in `DocumentationPage.jsx`.
 
 ## Commands
 
+Use Node.js 22.12.0 or newer; CI uses Node.js 22. React Router 7 requires
+Node.js 20 or newer, and the Puppeteer 26 browser tools require 22.12.0 or newer.
+
 ```sh
 npm install
 npm run dev                  # dev server (http://localhost:5173/gowkhtmltopdf/)
@@ -163,7 +166,7 @@ npm run lint                 # ESLint (src, scripts, Vite config) + scripts/lint
 npm run build                # vite build -> dist/, then copy-to-docs.mjs -> ../docs
 npm run preview              # serve the production build
 npm test                     # scripts/smoke-test.mjs: dist/ + ../docs outputs and data checks
-npm run test:interactions    # scripts/interaction-test.mjs: Puppeteer showcase interactions
+npm run test:interactions    # scripts/interaction-test.mjs: showcase, navigation, history, search, redirects, 404
 npm run test:live-demo       # scripts/live-demo-browser-test.mjs: Puppeteer WASM conversion run
 ```
 

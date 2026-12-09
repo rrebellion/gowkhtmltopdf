@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/andybalholm/brotli"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // testResources builds the same resource seam Document uses, with a real

@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf/assets"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf/assets"
 )
 
 func TestFontPaletteCPALFillDiffersFromNormal(t *testing.T) {

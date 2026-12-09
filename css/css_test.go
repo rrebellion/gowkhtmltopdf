@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/html"
+	"github.com/rrebellion/gowkhtmltopdf/css"
+	"github.com/rrebellion/gowkhtmltopdf/html"
 )
 
 func TestParseAndApply(t *testing.T) {

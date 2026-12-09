@@ -35,13 +35,18 @@ type cliCompareRow struct {
 }
 
 // TestCompareWithWkhtmltopdfBinary is a process-level CLI comparison of
-// bin/gowkhtmltopdf against the installed wkhtmltopdf binary. The default
-// path is a 2-page smoke when both binaries are present. Set
+// bin/gowkhtmltopdf against the installed wkhtmltopdf binary. Set
+// GOWKHTMLTOPDF_CLI_COMPARE=smoke for a 2-page smoke, or
 // GOWKHTMLTOPDF_CLI_COMPARE=1 for the full page matrix (median of three
-// timed runs, one warmup discarded).
+// timed runs, one warmup discarded). Both modes require GNU time.
 //
 //nolint:funlen,forbidigo,paralleltest // live comparison table prints to stdout
 func TestCompareWithWkhtmltopdfBinary(t *testing.T) {
+	mode := os.Getenv(cliCompareEnv)
+	if mode != "1" && mode != "smoke" {
+		t.Skip("external CLI comparison requires " + cliCompareEnv + "=1 or smoke")
+	}
+
 	wkPath, err := exec.LookPath("wkhtmltopdf")
 	if err != nil {
 		t.Skip("wkhtmltopdf binary not found in PATH")
@@ -52,9 +57,16 @@ func TestCompareWithWkhtmltopdfBinary(t *testing.T) {
 		t.Skip("bin/gowkhtmltopdf not found; run make build")
 	}
 
+	timePath := cliCompareGNUTime(t)
+	wkVersion := wkhtmltopdfVersion(t, wkPath)
+
+	if wkVersion == "unknown" {
+		t.Skip("wkhtmltopdf --version failed; PATH may contain an unusable shim")
+	}
+
 	sizes := []int{2}
 	runs := 1
-	full := os.Getenv(cliCompareEnv) == "1"
+	full := mode == "1"
 
 	if full {
 		sizes = append([]int(nil), benchmarkPageSizes...)
@@ -63,7 +75,6 @@ func TestCompareWithWkhtmltopdfBinary(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	tpl := loadBenchmarkTemplate(t, "report.html.tmpl")
-	wkVersion := wkhtmltopdfVersion(t, wkPath)
 
 	fmt.Println(strings.Repeat("=", 96))
 	fmt.Println("PROCESS CLI COMPARISON: gowkhtmltopdf vs wkhtmltopdf")
@@ -101,8 +112,8 @@ func TestCompareWithWkhtmltopdfBinary(t *testing.T) {
 
 		gowkOut := filepath.Join(tmpDir, fmt.Sprintf("gowk_%d.pdf", pages))
 		wkOut := filepath.Join(tmpDir, fmt.Sprintf("wk_%d.pdf", pages))
-		gowk := timeCLIMedian(t, gowkPath, htmlFile, gowkOut, pages, runs)
-		wkhtml := timeCLIMedian(t, wkPath, htmlFile, wkOut, pages, runs)
+		gowk := timeCLIMedian(t, timePath, gowkPath, htmlFile, gowkOut, pages, runs)
+		wkhtml := timeCLIMedian(t, timePath, wkPath, htmlFile, wkOut, pages, runs)
 		speedup := float64(wkhtml.elapsed) / float64(gowk.elapsed)
 
 		fmt.Printf(
@@ -136,6 +147,7 @@ func TestCompareWithWkhtmltopdfBinary(t *testing.T) {
 
 func timeCLIMedian(
 	tb testing.TB,
+	timePath string,
 	bin string,
 	htmlFile string,
 	outPDF string,
@@ -144,14 +156,14 @@ func timeCLIMedian(
 ) cliTiming {
 	tb.Helper()
 
-	warmup := timeCLIOnce(tb, bin, htmlFile, outPDF)
+	warmup := timeCLIOnce(tb, timePath, bin, htmlFile, outPDF)
 	if warmup.pages != wantPages {
 		tb.Fatalf("%s warmup pages = %d, want %d", bin, warmup.pages, wantPages)
 	}
 
 	samples := make([]cliTiming, 0, runs)
 	for range runs {
-		samples = append(samples, timeCLIOnce(tb, bin, htmlFile, outPDF))
+		samples = append(samples, timeCLIOnce(tb, timePath, bin, htmlFile, outPDF))
 	}
 
 	elapsed := make([]time.Duration, len(samples))
@@ -179,7 +191,29 @@ func timeCLIMedian(
 	}
 }
 
-func timeCLIOnce(tb testing.TB, bin string, htmlFile string, outPDF string) cliTiming {
+// cliCompareGNUTime rejects BSD time before passing GNU-only flags to it.
+// Homebrew installs GNU time as gtime on macOS.
+func cliCompareGNUTime(tb testing.TB) string {
+	tb.Helper()
+
+	for _, name := range []string{"gtime", "/usr/bin/time"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		version, err := exec.CommandContext(tb.Context(), path, "--version").CombinedOutput()
+
+		if err == nil && bytes.Contains(version, []byte("GNU")) {
+			return path
+		}
+	}
+
+	tb.Skip("external CLI comparison requires GNU time (gtime on macOS)")
+
+	return ""
+}
+
+func timeCLIOnce(tb testing.TB, timePath, bin string, htmlFile string, outPDF string) cliTiming {
 	tb.Helper()
 
 	timeFile := outPDF + ".time"
@@ -202,7 +236,7 @@ func timeCLIOnce(tb testing.TB, bin string, htmlFile string, outPDF string) cliT
 		bin,
 	}
 	args = append(args, converterArgs...)
-	cmd := exec.CommandContext(tb.Context(), "/usr/bin/time", args...)
+	cmd := exec.CommandContext(tb.Context(), timePath, args...)
 	cmd.Stderr = os.Stderr
 	start := time.Now()
 
@@ -362,7 +396,7 @@ func renderCLICompareMarkdown(rows []cliCompareRow, wkVersion string) []byte {
 
 	markdown.WriteString("# Direct CLI comparison: gowkhtmltopdf vs wkhtmltopdf\n\n")
 	markdown.WriteString("Process-level measurement. Each cell is the median of three timed runs after one warmup.\n")
-	markdown.WriteString("Wall time is Go `time.Since` around `/usr/bin/time`; ")
+	markdown.WriteString("Wall time is Go `time.Since` around GNU time; ")
 	markdown.WriteString("RSS is peak resident set from `%M` (KiB).\n")
 	markdown.WriteString(
 		"gowkhtmltopdf used `--quiet --allow-local-files -o OUTPUT INPUT`; " +

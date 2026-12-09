@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 func FuzzConvertHTML(f *testing.F) {

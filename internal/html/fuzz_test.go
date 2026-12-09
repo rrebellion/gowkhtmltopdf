@@ -3,7 +3,7 @@ package html_test
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func FuzzParseHTML(f *testing.F) {

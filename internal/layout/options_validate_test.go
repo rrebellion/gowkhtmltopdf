@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 func TestOptionsValidate(t *testing.T) {

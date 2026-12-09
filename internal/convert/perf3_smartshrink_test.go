@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 func TestSmartShrinkNoRelayoutWhenWithinTenthPoint(t *testing.T) {
@@ -104,6 +104,11 @@ func TestMeasuredWidthFastPrefersMaxContentX(t *testing.T) {
 	ops := []layout.Op{{Kind: layout.OpFillRect, X: 0, W: 140}}
 	if got := measuredWidth(&layout.Result{Width: 100, Ops: ops}); got != 140 {
 		t.Fatalf("scan fallback = %v, want 140", got)
+	}
+
+	fixedOps := []layout.Op{{Kind: layout.OpImage, X: 100, W: 140, Fixed: true}}
+	if got := measuredWidth(&layout.Result{Width: 100, Ops: fixedOps}); got != 100 {
+		t.Fatalf("fixed image scan fallback = %v, want viewport width 100", got)
 	}
 }
 

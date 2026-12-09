@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func bandEmSize(ops []Op, indices []int) float64 {
@@ -119,6 +119,10 @@ func (e *engine) measureCellMinMax(node *html.Node, style ResolvedStyle) (float6
 		em:     style.FontSize,
 		style:  style,
 		root:   node,
+		cbH:    -1,
+	}
+	if node.Name == cssTagSVG {
+		cellMeas.cbH = e.containingBlockHeight()
 	}
 	cellMeas.walk(node, style, style.WhiteSpace == cssWhiteSpaceNowrap || style.WhiteSpace == cssWhiteSpacePre)
 	cellMeas.flushLine()
@@ -149,6 +153,7 @@ type cellMeasure struct {
 	engine         *engine
 	style          ResolvedStyle
 	root           *html.Node
+	cbH            float64
 	em             float64
 	lineW          float64
 	maxW           float64
@@ -297,7 +302,7 @@ func verticalWritingColumnWidth(eng *engine, style *ResolvedStyle) float64 {
 		return 0
 	}
 
-	col := lineHeightOf(style) * eng.scale
+	col := eng.lineHeightOf(style) * eng.scale
 	if font := eng.scalePt(style.FontSize); font > col {
 		col = font
 	}
@@ -331,6 +336,13 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS ResolvedStyle, no
 		return
 	}
 
+	// Absolute and fixed descendants paint outside the measured flow box.
+	// Their dimensions do not affect intrinsic width, but their in-flow anchor
+	// still contributes to the cell's used height later in layoutCell.
+	if nodeN != m.root && isOutOfFlowNode(nodeN, &childCS) {
+		return
+	}
+
 	// Size containment (contain: size/strict, or content-visibility: hidden)
 	// replaces the descendant-derived intrinsic width with contain-intrinsic
 	// inline size (else 0) plus box chrome, exactly like the measureCellMinMax
@@ -360,7 +372,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS ResolvedStyle, no
 		// Reuse the used-size policy so the intrinsic width floor sees the same
 		// max-width/max-height clamp and ratio transfer as the build: max-height
 		// 100pt on a 200x200 svg contributes 100, not the raw 200px attribute.
-		innerW := m.engine.usedInlineSVGSize(nodeN, childCS, nil).w
+		innerW := m.engine.inlineSVGSize(nodeN, childCS, -1, m.cbH).w
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -500,6 +512,15 @@ func isCellBlockish(display string) bool {
 // walkBlockChildren walks an element's children, flushing the line before and
 // after block-level boxes.
 func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS ResolvedStyle, nowrap, blockish bool) {
+	previousH := m.cbH
+	if blockish || nodeN == m.root {
+		m.cbH = -1
+		if height, ok := resolveUsedHeight(&childCS, previousH, m.engine); ok {
+			m.cbH = max(0, height-childCS.verticalChrome(m.engine))
+		}
+	}
+	defer func() { m.cbH = previousH }()
+
 	if blockish {
 		m.flushLine()
 	}
@@ -696,15 +717,14 @@ func countLeadingTHRows(rows [][]*html.Node) int {
 }
 
 // stripEmptyTableRows removes rows that have no table-cell elements.
-// Safe: rowspan placement only creates geometry for rows that exist in the
-// source list; empty tr nodes never start cells and only produced phantom
-// min-height bands in the border-collapse grid.
+// Empty rows do not contribute cell geometry; cell padding on adjacent rows
+// supplies their ordinary visual separation.
 func stripEmptyTableRows(rows [][]*html.Node) [][]*html.Node {
 	if len(rows) == 0 {
 		return rows
 	}
 
-	out := rows[:0]
+	out := make([][]*html.Node, 0, len(rows))
 
 	for _, row := range rows {
 		if len(row) == 0 {
@@ -833,10 +853,13 @@ func (e *engine) layoutCell(n *html.Node, sty ResolvedStyle, width float64) floa
 		e.beginMeasureFloats()
 	}
 
-	_, contentW := e.contentBox(0, width, &sty)
+	contentX, contentW := e.legacyFlexCellContentBox(n, &sty, 0, width)
 	curY := e.scalePt(sty.PaddingTop) + e.scalePt(sty.BorderTop.Width)
-	enclose := e.pushBFCFloats(sty, 0, contentW)
-	curY = e.flowChildren(nil, n.Children, sty, contentW, 0, 0, curY)
+	// Cell children establish their own margin flow. Vertical margins on a
+	// child affect its position, but must not enlarge the cell's measured
+	// border box beyond the child's margin-collapsed content extent.
+	enclose := e.pushBFCFloats(sty, contentX, contentW)
+	curY = e.flowChildren(nil, n.Children, sty, contentW, contentX, 0, curY)
 
 	if enclose && e.bfcFloats != nil {
 		curY = e.bfcFloats.extentCy(0, curY)
@@ -906,6 +929,18 @@ func sizeTableColumns(env tableColumnEnv) ([]float64, float64) {
 		return colW, availW
 	}
 
+	// A table with width:auto must include absolute column hints in its
+	// max-content width. Otherwise the table is first shrink-wrapped to its
+	// cell text, then the hinted columns are squeezed below their declared
+	// widths when the hints are applied.
+	if env.tableW < 0 {
+		for i := range colW {
+			if colAbs[i] > colW[i] {
+				colW[i] = colAbs[i]
+			}
+		}
+	}
+
 	sumMax, sumMin := columnWidthSums(colW, colMin, chrome)
 
 	definiteTable := env.tableW >= 0
@@ -927,11 +962,10 @@ func sizeTableColumns(env tableColumnEnv) ([]float64, float64) {
 
 	distributeColumnWidths(colW, colMin, colPct, colAbs, tableW, chrome, definiteTable, sumMax, sumMin, nCols)
 
-	// Auto tables: border box covers used columns. Definite width keeps tableW.
-	if !definiteTable {
-		if sumCols := chrome + sumColWidths(colW); sumCols > tableW {
-			tableW = sumCols
-		}
+	// In auto layout an authored width is a floor. The table border box must
+	// cover the used grid even when unbreakable content forces it wider.
+	if sumCols := chrome + sumColWidths(colW); sumCols > tableW {
+		tableW = sumCols
 	}
 
 	return colW, tableW
@@ -1002,7 +1036,7 @@ func distributeColumnWidths(
 	definiteTable bool, sumMax, sumMin float64, nCols int,
 ) {
 	switch {
-	case definiteTable && hasColumnHints(colPct, colAbs):
+	case hasColumnHints(colPct, colAbs):
 		distributeColumnHints(colW, colMin, colPct, colAbs, tableW, chrome, nCols)
 	case tableW > sumMax:
 		distributeColumnExtra(colW, tableW, sumMax, nCols)
@@ -1044,9 +1078,9 @@ func hasColumnHints(colPct, colAbs []float64) bool {
 	return false
 }
 
-// distributeColumnHints resolves a definite table width with % / absolute
-// column hints: hinted columns take their share first, then the leftover is
-// spread over auto columns (or by % share when every column is hinted).
+// distributeColumnHints resolves % / absolute column hints against the used
+// table width: hinted columns take their share first, then the leftover is
+// allocated to auto columns from their min-content floor toward max-content.
 func distributeColumnHints(colW, colMin, colPct, colAbs []float64, tableW, chrome float64, nCols int) {
 	inner := tableW - chrome
 	if inner < 0 {
@@ -1054,6 +1088,15 @@ func distributeColumnHints(colW, colMin, colPct, colAbs []float64, tableW, chrom
 	}
 
 	used, autoMax := applyHintedColumns(colW, colMin, colPct, colAbs, inner)
+
+	if used > inner {
+		// Cell widths are preferred widths, not permission to paint columns
+		// beyond a narrower table border. Shrink toward content minima; if
+		// those do not fit, keep them and let the table's used width grow.
+		maxSum, minSum := columnWidthSums(colW, colMin, chrome)
+		distributeColumnShrink(colW, colMin, maxSum, minSum, tableW, chrome, false)
+		return
+	}
 
 	remain := inner - used
 	if remain < 0 {
@@ -1091,12 +1134,43 @@ func applyHintedColumns(colW, colMin, colPct, colAbs []float64, inner float64) (
 	return used, autoMax
 }
 
-// spreadRemainderOverAuto distributes leftover width over auto columns
-// proportionally to their current share (min floor per column).
+// spreadRemainderOverAuto allocates available width to auto columns from their
+// min-content floors toward preferred widths before distributing surplus.
 func spreadRemainderOverAuto(colW, colMin, colPct, colAbs []float64, remain, autoMax float64) {
+	autoMin := 0.0
+	autoCount := 0
 	for i := range colW {
 		if colPct[i] < 0 && colAbs[i] < 0 {
-			colW[i] = maxF(remain*(colW[i]/autoMax), colMin[i])
+			autoMin += colMin[i]
+			autoCount++
+		}
+	}
+
+	if autoCount == 0 {
+		return
+	}
+
+	switch {
+	case remain <= autoMin:
+		for i := range colW {
+			if colPct[i] < 0 && colAbs[i] < 0 {
+				colW[i] = colMin[i]
+			}
+		}
+	case remain < autoMax && autoMax > autoMin:
+		free := remain - autoMin
+		span := autoMax - autoMin
+		for i := range colW {
+			if colPct[i] < 0 && colAbs[i] < 0 {
+				colW[i] = colMin[i] + free*(maxF(0, colW[i]-colMin[i])/span)
+			}
+		}
+	case remain >= autoMax:
+		extra := (remain - autoMax) / float64(autoCount)
+		for i := range colW {
+			if colPct[i] < 0 && colAbs[i] < 0 {
+				colW[i] += extra
+			}
 		}
 	}
 }
@@ -1112,8 +1186,10 @@ func spreadRemainderOverHinted(colW, colPct []float64, remain float64, nCols int
 	}
 
 	for i := range colW {
-		if pctTotal > 0 && colPct[i] > 0 {
-			colW[i] += remain * (colPct[i] / pctTotal)
+		if pctTotal > 0 {
+			if colPct[i] > 0 {
+				colW[i] += remain * (colPct[i] / pctTotal)
+			}
 		} else {
 			colW[i] += remain / float64(nCols)
 		}

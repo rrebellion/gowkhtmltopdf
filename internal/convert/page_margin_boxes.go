@@ -1,8 +1,8 @@
 package convert
 
 import (
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // applyPageMarginBoxes maps unnamed @page margin-box strings onto the existing

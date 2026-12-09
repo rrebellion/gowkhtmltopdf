@@ -22,9 +22,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const (
@@ -32,8 +32,11 @@ const (
 	htmlThead    = "thead"
 	htmlCaption  = "caption"
 	htmlColgroup = "colgroup"
+	htmlCol      = "col"
 	htmlTfoot    = "tfoot"
 	htmlInput    = "input"
+	htmlDocument = "#document"
+	mediaPrint   = "print"
 )
 
 // CSS keyword constants shared by the layout engine. Kept here so repeated
@@ -136,7 +139,7 @@ func (o Options) validate() error {
 	}
 
 	switch strings.ToLower(strings.TrimSpace(o.Media)) {
-	case "", "print", "screen":
+	case "", mediaPrint, "screen":
 		return nil
 	default:
 		return fmt.Errorf("%w %q is not print or screen", errInvalidMediaValue, o.Media)
@@ -208,9 +211,10 @@ type Result struct {
 	// ops use the page of their y position.
 	Locations []ElementLocation
 
-	// MaxContentX is the right edge of fill, stroke, and image ops. Layout
-	// sets it to at least Width so convert can skip a second op walk. Zero
-	// means unknown (hand-built Result values).
+	// MaxContentX is the right edge of in-flow fill, stroke, and image ops.
+	// Fixed artwork does not trigger smart shrinking when it crosses the
+	// printable-area edge. Layout sets it to at least Width so convert can
+	// skip a second op walk. Zero means unknown (hand-built Result values).
 	MaxContentX float64
 	// HasIDs is set during Paint when any location node has an id attribute.
 	HasIDs bool
@@ -619,9 +623,10 @@ type engine struct {
 	// state when that scope ends.
 	measureFloats  floatState
 	savedBFCFloats *floatState
-	// absCBHeights carries the containing-block height to deferred absolute
-	// children after their in-flow parent has finished determining its size.
-	absCBHeights map[*html.Node]float64
+	// absCBData carries resolved dimensions and static positions to deferred
+	// absolute children after their containing block has finished layout.
+	absCBData map[*html.Node]deferredAbsCBData
+	absCB     *absCBFrame
 	// initialCBHeight is Options.Height while that viewport is the percentage
 	// basis for the root element. flowCBHeight points at it for that element.
 	initialCBHeight float64
@@ -1226,14 +1231,21 @@ func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error)
 	return res, nil
 }
 
-// censusOps records the right edge of fill/stroke/image ops and whether any
-// link URI is a same-document fragment. Width is the floor so MaxContentX is
-// never zero after a real Layout (zero stays the hand-built Result signal).
+// censusOps records the right edge of in-flow fill/stroke/image ops and
+// whether any link URI is a same-document fragment. Width is the floor so
+// MaxContentX is never zero after a real Layout (zero stays the hand-built
+// Result signal).
 func censusOps(ops []Op, width float64) (float64, bool) {
 	maxX := width
 	hasFrag := false
 
 	for idx := range ops {
+		// Viewport-fixed artwork is positioned against the printed page and
+		// may cross the printable-area edge without widening document flow.
+		if ops[idx].Fixed {
+			continue
+		}
+
 		switch ops[idx].Kind {
 		case OpFillRect, OpStrokeRect, OpImage:
 			if ext := ops[idx].X + ops[idx].W; ext > maxX {
@@ -1456,67 +1468,6 @@ func estimateOpCapacity(root *html.Node) int {
 	return capacity
 }
 
-// box is one laid-out box.
-type box struct {
-	node *html.Node
-	// style points at the shared cascade ResolvedStyle (engine.styles).
-	// Using a pointer avoids embedding ~1.3KB of style into every box — table
-	// cells dominate box count on multi-page reports.
-	style     *ResolvedStyle
-	x, y      float64 // border-box top-left
-	w, height float64 // border-box size
-	// outlineInflate is the scaled distance from the border box to the
-	// outline stroke centerline (0 when no outline paints). Stamped where
-	// outline ops are emitted so paint-time ownership checks need no engine
-	// scale (opOwnedBy).
-	outlineInflate float64
-	kind           boxKind
-	// packed flags — keep together to avoid padding.
-	paginationShifted bool // row was moved by a table pagination fixpoint
-	hasInk            bool // cell has non-whitespace ink (see nodeHasTableInk)
-	sticky            bool
-	stickyTopSet      bool
-	stickyRightSet    bool
-	stickyBottomSet   bool
-	stickyLeftSet     bool
-	// opStart/opEnd bound the inclusive range of e.ops indices that this
-	// box's subtree emitted. opEnd < opStart means the box emitted nothing
-	// (e.g. boxes built during a noEmit measure pass).
-	opStart, opEnd int
-	children       []*box
-	flowIndex      int // transient index in Result.boxes during pagination
-	firstBaseline  float64
-	// table cells
-	col, span int
-	row       int // owning table row index, set once at placement
-	rowSpan   int // vertical span (default 1) for <td rowspan>
-	// rowBoxH is the height of the cell's starting row only. For rowspan>1,
-	// h covers the full span (background/borders) while rowBoxH is what
-	// rowsIntact uses so bottom-edge paint ops do not make the first row
-	// look multi-page.
-	rowBoxH    float64
-	contentW   float64 // max-content border-box (preferred column contribution)
-	contentMin float64 // min-content border-box (shrink floor)
-	contentH   float64
-	// rows[i] holds the cell boxes of table row i, in document order. The
-	// row's op range is from rows[i][0].opStart to rows[i][len-1].opEnd.
-	rows [][]*box
-	// headerRows is the number of leading rows that came from <thead> /
-	// table-header-group (for repeating headers across pages).
-	headerRows int
-	// sticky: print-scoped position:sticky (see sticky.go). Insets are scaled
-	// points; cb* is filled at pagination time from the parent box.
-	// stickyPort is the nearest overflow:auto|scroll|hidden|clip ancestor
-	// (scrollport at offset 0); nil means page content box is the scrollport.
-	stickyID                 int
-	stickyTop, stickyRight   float64
-	stickyBottom, stickyLeft float64
-	stickyPort               *box
-	cbX, cbY, cbW, cbH       float64
-	// replaced image (nil when missing/failed); shared decode via resolveImage.
-	img *imageRef
-}
-
 func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	if e.checkContext() {
 		return nil
@@ -1578,13 +1529,23 @@ func (e *engine) buildDisplayBox(
 ) *box {
 	var boxNode *box
 
+	// Positioning must wrap replaced elements too: handling <img> first would
+	// paint it at the provisional flex slot and skip its left/top insets.
+	boxNode = e.buildOutOfFlowIfPositioned(node, sty, availW, posX, posY, underXformCB)
+
 	switch node.Name {
 	case cssTagImg:
-		boxNode = e.buildImage(node, sty, posX, posY, true)
+		if boxNode == nil {
+			boxNode = e.buildImage(node, sty, posX, posY, true)
+		}
 	case cssTagSVG:
-		boxNode = e.buildInlineSVG(node, sty, posX, posY, true)
+		if boxNode == nil {
+			boxNode = e.buildSVGInWidth(node, sty, availW, posX, posY)
+		}
 	case "hr":
-		boxNode = e.buildHR(node, sty, availW, posX, posY)
+		if boxNode == nil {
+			boxNode = e.buildHR(node, sty, availW, posX, posY)
+		}
 	}
 	// Out-of-flow positioning wraps the display type so fixed/absolute flex
 	// and grid containers still get the right formatting context.
@@ -1665,7 +1626,7 @@ func useBlockForTableDisplay(node *html.Node) bool {
 		}
 
 		switch c.Name {
-		case "tr", htmlTbody, htmlThead, htmlTfoot, htmlColgroup, "col", htmlCaption:
+		case "tr", htmlTbody, htmlThead, htmlTfoot, htmlColgroup, htmlCol, htmlCaption:
 			return false
 		}
 	}
@@ -1686,6 +1647,7 @@ func (e *engine) buildBlock(node *html.Node, style ResolvedStyle, availW, posX, 
 
 	boxNode.x = posX + margL
 	contentX, contentW := e.contentBox(boxNode.x, boxNode.w, boxStyle)
+	absCBFrame := e.pushAbsCBFrame(boxNode, style, contentX, contentW, posY)
 
 	// Content ops are recorded first so we know the box height; background
 	// and borders are then inserted *before* those ops so paint order is
@@ -1705,7 +1667,7 @@ func (e *engine) buildBlock(node *html.Node, style ResolvedStyle, availW, posX, 
 	previousCB, _ := e.setFlowCB(style)
 	// The synthetic document box has an auto height, so setFlowCB drops the
 	// viewport. The html element's containing block is that viewport.
-	if node.Name == "#document" && e.flowCBHeight == nil {
+	if node.Name == htmlDocument && e.flowCBHeight == nil {
 		e.seedInitialContainingBlock()
 	}
 
@@ -1735,6 +1697,8 @@ func (e *engine) buildBlock(node *html.Node, style ResolvedStyle, availW, posX, 
 	resolvedHeightStyle := withAspectRatioHeight(style, contentW, e)
 	boxNode.height = e.applyHeightConstraintsWithCB(&resolvedHeightStyle,
 		e.borderBoxBottom(resolvedHeightStyle, curY), e.containingBlockHeight())
+
+	e.finishAbsCBFrame(absCBFrame)
 	e.paintWidgetControl(node, style, boxNode, widget, chkWidget, posY)
 
 	e.paintPositionedPseudo(node, style, boxNode, pseudoBefore)
@@ -1783,7 +1747,7 @@ func (e *engine) textareaAutoContentBottom(
 		}
 	}
 
-	lineH := lineHeightOf(&style)
+	lineH := e.lineHeightOf(&style)
 	if lineH <= 0 {
 		lineH = defaultLineHeightRatio * style.FontSize
 	}
@@ -1858,7 +1822,7 @@ func (e *engine) paintPositionedPseudo( //nolint:cyclop
 	scope := e.pushZ(*style, style)
 	e.add(Op{ //nolint:exhaustruct // generated pseudo text has no DOM box
 		Kind: OpText, X: pseudoX, Y: baseline, W: e.measureTextFace(text, style),
-		H: style.LineHeight * e.scale, Text: text, Font: face, Size: size,
+		H: e.lineHeightOf(style) * e.scale, Text: text, Font: face, Size: size,
 		InkDescent: e.fontDescentFace(face, size),
 		R:          style.Color[0], G: style.Color[1], B: style.Color[2],
 		Bold: style.FontWeight >= fontWeightBoldValue,
@@ -1913,7 +1877,7 @@ func (e *engine) paintValueWidget(node *html.Node, style ResolvedStyle, leftX, t
 	e.add(Op{ //nolint:exhaustruct // intentional zero fields
 		Kind: OpFillRect, X: contentX, Y: indicatorY, W: contentW * ratio, H: indicatorH,
 		R: color[0], G: color[1], B: color[2], Alpha: 1,
-		Radius: usedBorderRadius(style, contentW*ratio, indicatorH),
+		Radius: e.usedBorderRadius(style, contentW*ratio, indicatorH),
 	})
 }
 
@@ -1970,366 +1934,6 @@ func blockFlowChildren(node *html.Node, nativeControl bool) []*html.Node {
 	}
 
 	return children
-}
-
-// applyHeightConstraints enforces the used/min/max-height constraints on the
-// current content height (extracted so buildBlock stays readable).
-// cbH is the containing-block height for % heights: <0 means indefinite (auto).
-func (e *engine) applyHeightConstraints(style ResolvedStyle, curY float64) float64 {
-	return e.applyHeightConstraintsWithCB(&style, curY, -1)
-}
-
-func (e *engine) clampBlockMaxHeight(style *ResolvedStyle, curY, cbH, vChrome float64) float64 {
-	if style.MaxHeightPercent >= 0 && cbH >= 0 && cbH < 1e12 {
-		maxH := cbH * style.MaxHeightPercent / oneHundred
-		if style.BoxSizing != borderBox {
-			maxH += vChrome
-		}
-
-		if curY > maxH {
-			return maxH
-		}
-
-		return curY
-	}
-
-	if style.MaxHeight >= 0 {
-		maxHeight := e.scalePt(style.MaxHeight)
-		if style.BoxSizing != borderBox {
-			maxHeight += vChrome
-		}
-
-		if curY > maxHeight {
-			return maxHeight
-		}
-	}
-
-	return curY
-}
-
-func (e *engine) calcMinHeight(style *ResolvedStyle, cbH, vChrome float64) float64 {
-	if style.MinHeightPercent >= 0 && cbH >= 0 && cbH < 1e12 {
-		minH := cbH * style.MinHeightPercent / oneHundred
-		if style.BoxSizing != borderBox {
-			minH += vChrome
-		}
-
-		if minH < 0 {
-			return 0
-		}
-
-		return minH
-	}
-
-	minHeight := e.scalePt(style.MinHeight)
-	if style.BoxSizing != borderBox {
-		minHeight += vChrome
-	}
-
-	if minHeight < 0 {
-		return 0
-	}
-
-	return minHeight
-}
-
-func (e *engine) clampBlockMinHeight(style *ResolvedStyle, curY, cbH, vChrome float64) float64 {
-	minH := e.calcMinHeight(style, cbH, vChrome)
-	if minH > 0 && curY < minH {
-		return minH
-	}
-
-	return curY
-}
-
-// borderBoxBottom adds a box's auto bottom chrome (padding-bottom and
-// border-bottom) to a content-flow bottom. Every formatting context calls it
-// so an auto-height bordered box is the same height whether it is a block,
-// flex container, multicol container, grid, table, or measured cell. The
-// border-image device width is used when the border paints as an image.
-func (e *engine) borderBoxBottom(style ResolvedStyle, contentBottom float64) float64 {
-	boxStyle := &style
-	contentBottom += e.scalePt(boxStyle.PaddingBottom)
-	contentBottom += e.scalePt(borderLayoutWidth(boxStyle, boxStyle.BorderBottom))
-
-	return contentBottom
-}
-
-// applyHeightConstraintsWithCB is the definite-CB form for min/max percent.
-func (e *engine) applyHeightConstraintsWithCB(style *ResolvedStyle, curY float64, cbH float64) float64 {
-	if h, ok := resolveUsedHeight(style, cbH, e); ok {
-		if style.HeightPercent >= 0 {
-			curY = h
-		} else if curY < h {
-			curY = h
-		}
-	}
-
-	vChrome := 0.0
-	if style.BoxSizing != borderBox {
-		vChrome = style.verticalChrome(e)
-	}
-
-	curY = e.clampBlockMaxHeight(style, curY, cbH, vChrome)
-
-	return e.clampBlockMinHeight(style, curY, cbH, vChrome)
-}
-
-// resolveBlockWidth computes a block's used border-box width and the scaled
-// left margin. Horizontal auto margins center (or push) a definite-width box.
-func resolveBlockWidth(eng *engine, node *html.Node, style *ResolvedStyle, availW float64) (float64, float64) {
-	margR := eng.scalePt(style.MarginRight)
-	margL := eng.scalePt(style.MarginLeft)
-	// Default: fill remaining width after horizontal margins.
-	width := availW - margL - margR
-	if width < 0 {
-		width = 0
-	}
-
-	definiteW, intrinsicW := resolveDefiniteWidth(eng, node, style, availW, &width)
-	// content-box (default): specified width is the content width, so the
-	// border box grows by horizontal padding + border. border-box: specified
-	// width already is the border-box size.
-	if definiteW && !intrinsicW && style.BoxSizing != borderBox {
-		width += style.horizontalChrome(eng)
-	}
-
-	width = clampBlockMinMax(eng, style, availW, width)
-	margL = resolveAutoMargins(style, definiteW, width, availW, margL, margR)
-
-	return width, margL
-}
-
-// resolveAutoMargins centers (or pushes) a definite-width block via auto
-// horizontal margins (CSS2.1 §10.3.3).
-func resolveAutoMargins(style *ResolvedStyle, definiteW bool, width, availW, margL, margR float64) float64 {
-	if definiteW && (style.MarginLeftAuto || style.MarginRightAuto) {
-		free := availW - width
-		if free < 0 {
-			free = 0
-		}
-
-		switch {
-		case style.MarginLeftAuto && style.MarginRightAuto:
-			margL = free / two
-		case style.MarginLeftAuto:
-			margL = free - margR
-			if margL < 0 {
-				margL = 0
-			}
-		}
-	}
-
-	return margL
-}
-
-// clampBlockMinMax applies the min/max-width constraints to w.
-func clampBlockMinMax(eng *engine, style *ResolvedStyle, availW, width float64) float64 {
-	width = clampBlockMaxWidth(eng, style, availW, width)
-
-	return clampBlockMinWidth(eng, style, availW, width)
-}
-
-func clampBlockMinWidth(eng *engine, style *ResolvedStyle, availW, width float64) float64 {
-	hChrome := 0.0
-	if style.BoxSizing != borderBox {
-		hChrome = style.horizontalChrome(eng)
-	}
-
-	if style.MinWidthPercent >= 0 && availW > 0 && availW < 1e12 {
-		minW := availW * style.MinWidthPercent / oneHundred
-
-		if style.BoxSizing != borderBox {
-			minW += hChrome
-		}
-
-		if width < minW {
-			return minW
-		}
-
-		return width
-	}
-
-	if style.MinWidth > 0 {
-		minW := eng.scalePt(style.MinWidth)
-		if style.BoxSizing != borderBox {
-			minW += hChrome
-		}
-
-		if width < minW {
-			return minW
-		}
-	}
-
-	return width
-}
-
-func clampBlockMaxWidth(eng *engine, style *ResolvedStyle, availW, width float64) float64 {
-	hChrome := 0.0
-	if style.BoxSizing != borderBox {
-		hChrome = style.horizontalChrome(eng)
-	}
-
-	if style.MaxWidthPercent >= 0 && availW > 0 && availW < 1e12 {
-		maxW := availW * style.MaxWidthPercent / oneHundred
-
-		if style.BoxSizing != borderBox {
-			maxW += hChrome
-		}
-
-		if width > maxW {
-			return maxW
-		}
-
-		return width
-	}
-
-	if style.MaxWidth >= 0 {
-		maxW := eng.scalePt(style.MaxWidth)
-		if style.BoxSizing != borderBox {
-			maxW += hChrome
-		}
-
-		if width > maxW {
-			return maxW
-		}
-	}
-
-	return width
-}
-
-// resolveUsedHeight returns a definite border-box height when the style has a
-// usable height. HeightPercent requires a definite containing-block height
-// (cbH >= 0); otherwise the percentage is treated as auto (cyclic honesty).
-func resolveUsedHeight(sty *ResolvedStyle, cbH float64, engN *engine) (float64, bool) {
-	if sty.HeightPercent >= 0 {
-		if cbH < 0 {
-			return 0, false
-		}
-
-		height := cbH * sty.HeightPercent / oneHundred
-		if sty.BoxSizing != borderBox {
-			height += sty.verticalChrome(engN)
-		}
-
-		return height, true
-	}
-
-	if sty.Height < 0 {
-		return 0, false
-	}
-
-	height := engN.scalePt(sty.Height)
-	if sty.BoxSizing != borderBox {
-		height += sty.verticalChrome(engN)
-	}
-
-	return height, true
-}
-
-// buildOutOfFlow places absolute (viewportFixed=false) or fixed
-// (viewportFixed=true) boxes. Fixed under a transformed ancestor is absolute
-// (caller passes viewportFixed=false). Fixed ops are marked by build().
-func (e *engine) buildOutOfFlow(node *html.Node, sty ResolvedStyle, availW, x, y float64, viewportFixed bool) *box {
-	cbX, cbY, cbW := x, y, availW
-	if viewportFixed {
-		cbX, cbY = 0, 0
-
-		cbW = e.opts.Width
-		if cbW <= 0 {
-			cbW = availW
-		}
-	}
-
-	start := len(e.ops)
-
-	buildW := e.absoluteBuildWidth(node, sty, cbW)
-
-	boxNode := e.buildInFlowDisplay(node, sty, buildW, cbX, cbY)
-	if boxNode == nil {
-		return nil
-	}
-
-	boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
-
-	absX := cbX
-	if !sty.LeftAuto {
-		absX = cbX + e.scalePt(sty.Left)
-	} else if !sty.RightAuto {
-		absX = cbX + cbW - boxNode.w - e.scalePt(sty.Right)
-	}
-
-	cbH := e.absCBHeights[node]
-	absY := e.resolveAbsY(sty, boxNode, cbY, viewportFixed, cbH)
-
-	dx, dy := absX-boxNode.x, absY-boxNode.y
-	boxNode.x, boxNode.y = absX, absY
-	e.shiftBoxOps(boxNode, dx, dy)
-
-	return boxNode
-}
-
-// absoluteBuildWidth is the width available while building an abspos/fixed box.
-// Specified width uses the containing block as the build ceiling. When left and
-// right are both set, width fills the remaining space. Otherwise width is
-// shrink-to-fit capped by the remaining CB space (CSS 2.1 §10.3.7).
-func (e *engine) absoluteBuildWidth(node *html.Node, sty ResolvedStyle, cbW float64) float64 {
-	if sty.Width >= 0 || sty.WidthPercent >= 0 {
-		return cbW
-	}
-
-	if !sty.LeftAuto && !sty.RightAuto {
-		buildW := cbW - e.scalePt(sty.Left+sty.Right)
-		if buildW < 0 {
-			return 0
-		}
-
-		return buildW
-	}
-
-	avail := cbW
-	if !sty.LeftAuto {
-		avail -= e.scalePt(sty.Left)
-	}
-
-	if !sty.RightAuto {
-		avail -= e.scalePt(sty.Right)
-	}
-
-	if avail < 0 {
-		avail = 0
-	}
-
-	return e.floatIntrinsicAvail(node, sty, avail)
-}
-
-// resolveAbsY places the out-of-flow box vertically: top wins, then bottom
-// (fixed resolves against the viewport bottom; absolute uses the containing
-// block's bottom when its deferred height is known).
-//
-//nolint:wsl // ordered absolute-positioning cases mirror CSS precedence
-func (e *engine) resolveAbsY(sty ResolvedStyle, boxNode *box, cbY float64, viewportFixed bool, cbH float64) float64 {
-	if !sty.TopAuto {
-		return cbY + e.scalePt(sty.Top)
-	}
-
-	if sty.BottomAuto {
-		return cbY
-	}
-
-	if viewportFixed {
-		absY := e.opts.Height - boxNode.height - e.scalePt(sty.Bottom)
-		if absY < 0 {
-			return e.scalePt(sty.Bottom)
-		}
-
-		return absY
-	}
-	if cbH > 0 {
-		return cbY + cbH - boxNode.height - e.scalePt(sty.Bottom)
-	}
-
-	return cbY + e.scalePt(sty.Bottom)
 }
 
 // buildInFlowDisplay builds flex/grid/multicol/table/block ignoring position.

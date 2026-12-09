@@ -4,7 +4,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const fontVariationInitialCapacity = 4

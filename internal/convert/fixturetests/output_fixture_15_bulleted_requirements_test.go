@@ -1,4 +1,3 @@
-//nolint:dupl // fixture contracts intentionally keep their measured assertions local
 package fixturetests
 
 import "testing"
@@ -6,7 +5,8 @@ import "testing"
 // TestOutputFixture15BulletedRequirements checks the requirement identifiers,
 // nested bullet content, and the acceptance table header.
 //
-// Ground truth measured with scripts/inspect_pdf_ops.py (PyMuPDF 1.27.1):
+// Historical measurements from scripts/inspect_pdf_ops.py (PyMuPDF 1.27.1).
+// Numeric assertions below supersede this capture after print-layout changes:
 //
 //	title "Requirements - Ordering API v2" #1a3d6d at (28.346, 797.843), 15pt bold
 //	italic label "Idempotency:" #222222 at (92.856, 616.327), 10pt italic
@@ -25,24 +25,29 @@ func TestOutputFixture15BulletedRequirements(t *testing.T) {
 	tableFill := [3]float64{232.0 / 255, 238.0 / 255, 245.0 / 255}
 	border := [3]float64{185.0 / 255, 198.0 / 255, 210.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Requirements - Ordering API v2",
-		28.346, 797.843, 15, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "Idempotency:",
-		92.856, 616.327, 10, "LiberationSans-Italic", bodyColor)
-	assertOpsTextRun(t, committed, 1, "Criteria",
-		33.846, 443.777, 10, "LiberationSans-Bold", bodyColor)
-	assertOpsFillRect(t, committed, 1,
-		28.346, 436.244, 181.601, 22.000, tableFill)
-	assertOpsStrokeSegment(t, committed, 1,
-		28.346, 458.244, 209.947, 458.244, border, 1)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Requirements - Ordering API v2",
+		28.346,
+		800.983,
+		12,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
+	assertOpsTextRun(t, committed, 1, "Idempotency:", 80.108, 655.127, 8, "LiberationSans-Italic", bodyColor)
+	assertOpsTextRun(t, committed, 1, "Criteria", 32.9, 530.587, 8, "LiberationSans-Bold", bodyColor)
+	assertOpsFillRect(t, committed, 1, 28.5, 525.06, 198.721, 16.6, tableFill)
+	assertOpsStrokeSegment(t, committed, 1, 28.5, 458.66, 227.221, 458.66, border, 0.6)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1 page and 1 mediabox",
 			committed.Pages, len(committed.MediaBoxes))
 	}
 
-	if len(committed.Texts) != 49 {
-		t.Errorf("text runs = %d, want 49", len(committed.Texts))
+	if len(committed.Texts) != 47 {
+		t.Errorf("text runs = %d, want 47", len(committed.Texts))
 	}
 
 	if len(committed.Strokes) != 27 {

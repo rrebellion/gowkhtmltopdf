@@ -3,7 +3,7 @@ package layout
 import (
 	"math"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // resolveGridRows sizes the row tracks, returning the final row count and

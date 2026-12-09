@@ -5,13 +5,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
-const (
-	inlineMeasureWidth     = 1 << 30
-	defaultLineHeightRatio = 1.2
-)
+const defaultLineHeightRatio = 1.2
 
 func (e *engine) collectInline(nodes []*html.Node, out *[]inlineItem, blockStyle *ResolvedStyle) {
 	start := len(*out)
@@ -269,7 +266,8 @@ func (e *engine) inlineChromeApplies(node *html.Node) bool {
 	}
 
 	pStyle := e.stylePtr(parent)
-	if pStyle.Display != cssDisplayInline || pStyle.Position != "static" || isVerticalWritingMode(pStyle.WritingMode) {
+	if pStyle.Display != cssDisplayInline || pStyle.Position != positionStatic ||
+		isVerticalWritingMode(pStyle.WritingMode) {
 		return false
 	}
 
@@ -415,16 +413,19 @@ func (e *engine) emitPreservedWrap(line string, style *ResolvedStyle, out *[]inl
 
 // collectWrappedText flattens a normal white-space text node into word items.
 //
-//nolint:cyclop,funlen // hot path: word-scan with whitespace/nowrap edge cases
+//nolint:cyclop,funlen,gocognit // Text collection handles whitespace, wrapping, and inline formatting state.
 func (e *engine) collectWrappedText(node *html.Node, sty ResolvedStyle, out *[]inlineItem) {
-	// Whitespace-only text nodes still separate adjacent inlines
-	// (wiki "Cuba"+" "+"Spain" / pretty-printed newlines between
-	// anchors). collapseWS would drop them. Skip only after a
-	// replaced element so `<img>\n<span margin-left>` does not add
-	// a space on top of the margin (TestLogoTitleGap).
+	// Whitespace-only nodes separate adjacent inline items, but do not create
+	// content at the start of a line or after an atomic/block item. Otherwise
+	// pretty-printed whitespace after a block adds an empty line.
 	if !hasNonHTMLSpace(node.Text) {
-		if node.Text != "" {
-			if len(*out) == 0 || !(*out)[len(*out)-1].img || (*out)[len(*out)-1].blockBox != nil {
+		if !hasFollowingContentSibling(node) {
+			return
+		}
+
+		if node.Text != "" && len(*out) > 0 {
+			prev := (*out)[len(*out)-1]
+			if !prev.img && prev.blockBox == nil && !prev.forceBreak {
 				*out = append(*out, e.textItem(" ", e.stylePtr(node)))
 			}
 		}
@@ -505,6 +506,35 @@ func (e *engine) collectWrappedText(node *html.Node, sty ResolvedStyle, out *[]i
 	}
 }
 
+func hasFollowingContentSibling(node *html.Node) bool {
+	if node == nil || node.Parent == nil {
+		return false
+	}
+	parent := node.Parent
+	found := false
+
+	for _, sibling := range parent.Children {
+		if !found {
+			found = sibling == node
+
+			continue
+		}
+
+		switch sibling.Type {
+		case html.NodeUnknown, html.CommentNode, html.DoctypeNode:
+			continue
+		case html.TextNode:
+			if hasNonHTMLSpace(sibling.Text) {
+				return true
+			}
+		case html.ElementNode:
+			return true
+		}
+	}
+
+	return false
+}
+
 // isWSSpaceByte reports that b is one of the CSS white-space characters.
 func isWSSpaceByte(b byte) bool {
 	switch b {
@@ -537,8 +567,16 @@ func (e *engine) preserveTrailingGap(node *html.Node, out *[]inlineItem) {
 }
 
 // collectInlineElement flattens one element node into inline items.
+//
+//nolint:cyclop // Dispatch keeps supported inline element types explicit.
 func (e *engine) collectInlineElement(node *html.Node, sty ResolvedStyle, out *[]inlineItem) {
 	if sty.Display == cssDisplayNone {
+		return
+	}
+
+	if sty.Position == positionAbsolute || sty.Position == positionFixed {
+		// Out-of-flow descendants are laid out by the positioned-child pass,
+		// not as inline items in the current line box.
 		return
 	}
 
@@ -573,9 +611,14 @@ func (e *engine) collectInlineElement(node *html.Node, sty ResolvedStyle, out *[
 		return
 	}
 	// block-level element inside inline context: lay out at a throwaway
-	// offset, then shift its ops into the line when placed.
+	// offset, then shift its ops into the line when placed. Use the real
+	// containing-block width: these ops are painted, not just measured.
+	avail := e.inlineCBW
+	if avail <= 0 {
+		avail = e.opts.Width
+	}
 	opStart := len(e.ops)
-	cblock := e.build(node, availWForInline(), 0, 0)
+	cblock := e.build(node, avail, 0, 0)
 	opEnd := len(e.ops)
 
 	if cblock != nil {
@@ -614,8 +657,13 @@ func (e *engine) collectInlineBlockItem(node *html.Node, sty ResolvedStyle, out 
 	if cblock != nil {
 		*out = append(*out, inlineItem{ //nolint:exhaustruct // intentional zero fields
 			img: true, w: cblock.w, h: cblock.height, style: e.stylePtr(node),
+			// The inline-block's internal baseline is measured from its
+			// margin-box origin during layout. Inline baseline offsets are
+			// relative to the border box, so remove the external top margin.
+			baseline: cblock.lastBaseline - cblock.y - e.scalePt(sty.MarginTop),
 			blockBox: cblock, opStart: opStart, opEnd: opEnd,
 			marginL: e.scalePt(sty.MarginLeft), marginR: e.scalePt(sty.MarginRight),
+			marginT: e.scalePt(sty.MarginTop), marginB: e.scalePt(sty.MarginBottom),
 		})
 	}
 }
@@ -701,6 +749,8 @@ func (e *engine) appendPseudoImage(
 // inlineBlockAvail returns the containing-block width used to lay out an
 // inline-block: specified width when present, otherwise shrink-to-fit capped
 // at a generous max so auto-width badges size to their content.
+//
+//nolint:cyclop // Inline-block width depends on sizing mode, containment, and intrinsic content.
 func (e *engine) inlineBlockAvail(nodeN *html.Node, sty ResolvedStyle, cbW float64) float64 {
 	if sty.WidthPercent >= 0 {
 		// Prefer the inline formatting-context width; fall back to viewport.
@@ -737,8 +787,11 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty ResolvedStyle, cbW float
 	// including horizontal padding and borders. Add only the outer margins;
 	// adding the chrome again makes inline-block pills grow by a second set of
 	// padding/border widths and leaves misleading empty space on the right.
-	intr := e.measureCellContent(nodeN, sty) +
-		e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight) +
+	intr := e.measureCellContent(nodeN, sty)
+	if tableW := e.nestedTableIntrinsicWidth(nodeN, cbW); tableW+sty.horizontalChrome(e) > intr {
+		intr = tableW + sty.horizontalChrome(e)
+	}
+	intr += e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight) +
 		e.nestedBlockHChrome(nodeN)
 
 	if intr < 1 {
@@ -746,6 +799,78 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty ResolvedStyle, cbW float
 	}
 
 	return intr
+}
+
+// nestedTableIntrinsicWidth measures table children using table column sizing
+// and carries their width through inline-block wrappers. The generic text
+// walker sees legacy flex-styled table cells as block siblings and keeps only
+// the widest cell instead of summing the columns.
+//
+//nolint:cyclop,funlen // Table sizing walks nested wrappers and combines column constraints.
+func (e *engine) nestedTableIntrinsicWidth(node *html.Node, cbW float64) float64 {
+	if node == nil {
+		return 0
+	}
+
+	best := 0.0
+
+	for _, child := range node.Children {
+		if child.Type != html.ElementNode {
+			continue
+		}
+
+		style := e.stylePtr(child)
+		if style == nil {
+			continue
+		}
+
+		if child.Name != displayTable {
+			if style.Display != cssDisplayInlineBlock {
+				continue
+			}
+			nested := e.nestedTableIntrinsicWidth(child, cbW)
+
+			if nested <= 0 {
+				continue
+			}
+			width := nested + style.horizontalChrome(e) +
+				e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
+			width = clampBlockMinMax(e, style, cbW, width)
+			maxOuter := cbW - e.scalePt(style.MarginLeft) - e.scalePt(style.MarginRight)
+
+			if maxOuter > 0 && width > maxOuter {
+				width = maxOuter
+			}
+
+			if width > best {
+				best = width
+			}
+
+			continue
+		}
+
+		availW := cbW
+		if availW <= 0 {
+			availW = e.opts.Width
+		}
+
+		if availW <= 0 {
+			availW = 1e12
+		}
+		wasNoEmit := e.noEmit
+		e.noEmit = true
+		table := e.buildTable(child, *style, availW, 0, 0)
+		e.noEmit = wasNoEmit
+
+		if table != nil {
+			width := table.w + e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
+			if width > best {
+				best = width
+			}
+		}
+	}
+
+	return best
 }
 
 // containmentInlineBlockAvail is the size-containment width for an inline-block.
@@ -809,12 +934,9 @@ func (e *engine) nestedBlockHChrome(node *html.Node) float64 {
 	return sum
 }
 
-// inlineMeasureWidth is a generous width for block-in-inline measurement.
-func availWForInline() float64 { return inlineMeasureWidth }
-
 func (e *engine) textItem(text string, style *ResolvedStyle) inlineItem {
 	textWidth := e.measureTextFace(transformInlineText(text, style.TextTransform), style)
-	lineHeight := lineHeightOf(style) * e.scale
+	lineHeight := e.lineHeightOf(style) * e.scale
 
 	if isVerticalWritingMode(style.WritingMode) {
 		// In a vertical writing context the text advance runs along the
@@ -882,7 +1004,7 @@ func transformInlineText(text, transform string) string {
 	}
 }
 
-//nolint:wsl,varnamelen // small Unicode word-start transform helper
+//nolint:varnamelen // small Unicode word-start transform helper
 func capitalizeInlineText(text string) string {
 	var out strings.Builder
 	out.Grow(len(text))
@@ -1200,12 +1322,19 @@ func sameInlineStyle(acc, boxN *ResolvedStyle) bool {
 		acc.VerticalAlignShift == boxN.VerticalAlignShift
 }
 
-func lineHeightOf(st *ResolvedStyle) float64 {
-	if st.LineHeight > 0 {
-		return st.LineHeight
+// lineHeightOf is the font-independent fallback. The engine resolves actual
+// faces through its method; without a face use the compatible sans 1em strut.
+func lineHeightOf(style *ResolvedStyle) float64 {
+	lineScale := style.LineHeightScale
+	if lineScale <= 0 {
+		lineScale = 1
 	}
 
-	return defaultLineHeightRatio * st.FontSize
+	if style.LineHeight > 0 {
+		return style.LineHeight * lineScale
+	}
+
+	return style.FontSize * lineScale
 }
 
 func borderPaint(side border) float64 {

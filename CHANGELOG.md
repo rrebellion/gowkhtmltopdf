@@ -6,6 +6,29 @@ binaries at build time (see README "Versioning").
 
 ## Unreleased
 
+## 0.3.0 (2026-12-09)
+
+### Changed
+
+- Releases now attach CLI binaries, WASM assets, Python wheels, the Python
+  source archive, and a combined `SHA256SUMS` to GitHub Releases instead of
+  publishing Python packages to PyPI. Architecture matrices are unchanged.
+  Full code checks remain in `ci.yml` on PRs and `master`; the release
+  workflow does not repeat them or enforce their status. Maintainers must
+  confirm CI passed on the exact commit before tagging. Publication waits
+  for builds, wheel smoke tests, and package/asset checks.
+  Manual workflow runs build the same files without publishing.
+- The maintained fork is `github.com/rrebellion/gowkhtmltopdf`. Go imports,
+  build-time version paths, and current repository links now use that address.
+- CLI, C header, and Python package versions are aligned at `0.3.0`.
+  The wkhtmltopdf compatibility identifier and C ABI version are unchanged.
+- Updated the site's Vite, React Router, and affected transitive dependencies
+  to address the seven vulnerable packages reported by the frontend npm audit.
+  Browser checks cover navigation, reload, history, search, redirects, and 404 recovery.
+- Updated the separate browser tools to Puppeteer 26.0.0 to address their
+  11 vulnerable packages. They require Node.js 22.12.0 or newer; browser
+  tests and the Chrome print helper now load Puppeteer as an ES module.
+
 ### Added
 
 - **Display-list export:** `layout.DisplayList` returns the retained display
@@ -282,7 +305,7 @@ modules recorded in `go.mod`.
 
 ### Added
 
-- **Settings + CLI (phases 0-1):** wkhtmltopdf-compatible flag surface  - 
+- **Settings + CLI (phases 0-1):** wkhtmltopdf-compatible flag surface  -
   global options, `page`/`cover`/`toc` object grammar, `-V`/`--version`,
   exit-code mapping; dotted-name settings model with defaults matching
   pdfsettings.cc.
@@ -303,7 +326,7 @@ modules recorded in `go.mod`.
   PDF outline, internal/external links.
 - **Image converter (phase 7):** `gowkhtmltoimage` PNG/JPEG raster output
   (bitmap-font text, no anti-aliasing - see limits).
-- **Library API (phase 8):** `gowkhtmltopdf` root package  - 
+- **Library API (phase 8):** `gowkhtmltopdf` root package  -
   `NewConverter`/`AddObject`/`Convert`/`Output`,
   `NewImageConverter`, settings `Set`/`Get`.
 - **Release gates (phase 9):** 10-page table-report performance budget

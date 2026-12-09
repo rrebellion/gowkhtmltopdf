@@ -6,8 +6,8 @@ import (
 	"math"
 	"sync"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const (
@@ -144,6 +144,7 @@ func (a *glyphAtlas) get(key glyphKey, makeEnt func() *glyphCacheEntry) *glyphCa
 	}
 
 	a.mu.Lock()
+
 	if ent, ok := a.m[key]; ok {
 		a.mu.Unlock()
 

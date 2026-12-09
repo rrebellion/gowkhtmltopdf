@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const testViewport = 500.0
@@ -537,6 +537,49 @@ func TestWhiteSpacePre(t *testing.T) {
 	}
 }
 
+func TestWhitespaceOnlyRunBetweenBlockAndInlineDoesNotAddLine(t *testing.T) {
+	t.Parallel()
+
+	stylesheet := sheet(t, `.credentials { display: inline-block; font-size: 7.2pt }`)
+	res := layoutHTML(t, `<html><body><table><tr><td><div class="credentials">
+<div>date</div>
+<span>token</span>
+</div></td></tr></table></body></html>`, stylesheet)
+	texts := opsOfKind(res, OpText)
+
+	if len(texts) != 2 {
+		t.Fatalf("text ops = %+v, want date and token", texts)
+	}
+
+	compact := layoutHTML(t,
+		`<html><body><table><tr><td><div class="credentials"><div>date</div>`+
+			`<span>token</span></div></td></tr></table></body></html>`,
+		stylesheet,
+	)
+	compactTexts := opsOfKind(compact, OpText)
+
+	if len(compactTexts) != 2 {
+		t.Fatalf("compact text ops = %+v, want date and token", compactTexts)
+	}
+
+	if !near(texts[1].Y-texts[0].Y, compactTexts[1].Y-compactTexts[0].Y) {
+		t.Fatalf("pretty-print whitespace changed baseline gap: got %.3f, compact %.3f",
+			texts[1].Y-texts[0].Y, compactTexts[1].Y-compactTexts[0].Y)
+	}
+}
+
+func TestCensusOpsIgnoresFixedImageOverflow(t *testing.T) {
+	t.Parallel()
+
+	ops := []Op{
+		{Kind: OpImage, X: 90, W: 30, Fixed: true},
+		{Kind: OpImage, X: 90, W: 30},
+	}
+	if got, _ := censusOps(ops, 100); got != 120 {
+		t.Fatalf("max content X = %.2f, want non-fixed image edge 120", got)
+	}
+}
+
 func TestFontSizeEmInherit(t *testing.T) {
 	t.Parallel()
 
@@ -1014,7 +1057,7 @@ func TestPaginateAndPaint(t *testing.T) {
 
 	sbox.WriteString("<html><body>")
 
-	for i := range 60 {
+	for i := range 70 {
 		sbox.WriteString("<p>paragraph of text number ")
 		sbox.WriteRune(rune('a' + i%26))
 		sbox.WriteString(" with some words to wrap</p>")

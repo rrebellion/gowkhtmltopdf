@@ -33,7 +33,8 @@ func rowsIntact(res *Result, contentH float64) bool {
 
 // normalizeTableRowGaps removes stale vertical gaps left when pagination first
 // moves a row to the next page and a later fixpoint pulls the table back.
-// Collapsed table rows should remain adjacent when both rows fit on one page.
+// It avoids using text-ink gaps for rows with vertical cell padding because
+// those gaps include authored spacing inside the cells.
 //
 // Gap size comes from painted ops (vertical rules when present), not cell.y.
 // Thead-repeat used to call shiftFlowY and then shiftTableRowBoxes, so cell.y
@@ -50,7 +51,6 @@ func normalizeTableRowGaps(res *Result, contentH float64) {
 		if table.kind != boxKindTable || len(table.rows) < 2 {
 			continue
 		}
-
 		for rowIndex := 1; rowIndex < len(table.rows); rowIndex++ {
 			_, _, previousTop, previousBottom, previousOK := rowPaintBand(table.rows[rowIndex-1], res)
 
@@ -59,22 +59,22 @@ func normalizeTableRowGaps(res *Result, contentH float64) {
 			if !previousOK || !currentOK || first < 0 || last < first {
 				continue
 			}
-
+			// Text-ink distance includes authored cell padding. This pass only
+			// repairs pagination gaps, so it must not contract padded rows.
+			if rowHasAuthoredVerticalSpacing(table.rows[rowIndex-1]) ||
+				rowHasAuthoredVerticalSpacing(table.rows[rowIndex]) {
+				continue
+			}
 			previousPage := int(previousTop / contentH)
 			currentPage := int(currentTop / contentH)
 
 			if previousPage != currentPage {
-				if int(previousBottom/contentH) == previousPage {
-					closeContinuationHeaderGap(res, table, rowIndex, currentPage, currentTop, contentH)
-				}
-
 				continue
 			}
 
 			if int(currentBottom/contentH) != currentPage {
 				continue
 			}
-
 			gap := currentTop - previousBottom
 			if gap <= layoutEpsilon {
 				continue
@@ -106,6 +106,21 @@ func normalizeTableRowGaps(res *Result, contentH float64) {
 	}
 }
 
+func rowHasAuthoredVerticalSpacing(row []*box) bool {
+	for _, cell := range row {
+		if cell == nil || cell.kind != boxKindCell || cell.style == nil {
+			continue
+		}
+
+		if cell.style.PaddingTop > layoutEpsilon || cell.style.PaddingBottom > layoutEpsilon ||
+			cell.rowMarginTop > layoutEpsilon || cell.rowMarginBottom > layoutEpsilon {
+			return true
+		}
+	}
+
+	return false
+}
+
 // shiftTableRowsUp moves consecutive same-page table rows up by gap, stopping
 // at the first row that sits on another page or has no geometry.
 func shiftTableRowsUp(res *Result, rows [][]*box, page int, contentH, gap float64) {
@@ -126,77 +141,6 @@ func shiftTableRowsUp(res *Result, rows [][]*box, page int, contentH, gap float6
 		shiftOpsOnly(res, first, last, -gap)
 		shiftTableRowBoxes(row, -gap)
 	}
-}
-
-// closeContinuationHeaderGap pulls the first body rows of a continuation page
-// back up to the repeated header bottom when a sliver repair on an earlier
-// page dragged the following flow down (fixture-64 page 7: row 63 sat 63.65pt
-// under the header). Nothing else pulls a row back up across a page boundary,
-// so without this the band stays visible for the rest of the table.
-//
-// The pull is skipped when anything but pinned header furniture sits above the
-// row: real content keeps the row where it is.
-func closeContinuationHeaderGap(
-	res *Result, table *box, rowIndex, page int, currentTop, contentH float64,
-) {
-	if res == nil || table == nil || page <= 0 || contentH <= 0 || table.headerRows <= 0 {
-		return
-	}
-
-	hdrH := repeatedHeaderHeight(res, table)
-	if hdrH <= 0 {
-		return
-	}
-
-	minTop := float64(page)*contentH + hdrH
-
-	gap := currentTop - minTop
-	if gap <= layoutEpsilon {
-		return
-	}
-
-	if !onlyPinnedInkAbove(res, page, currentTop, contentH) {
-		return
-	}
-
-	shiftTableRowsUp(res, table.rows[rowIndex:], page, contentH, gap)
-}
-
-// repeatedHeaderHeight returns the painted height of a table's header band,
-// or 0 when the band has no geometry.
-func repeatedHeaderHeight(res *Result, table *box) float64 {
-	first, last, _, hdrH := rowSpan(table.rows[:table.headerRows], res)
-	if first < 0 || last < first || hdrH < 1 {
-		return 0
-	}
-
-	return hdrH
-}
-
-// onlyPinnedInkAbove reports whether the page band above limitY holds only
-// pinned repeated-header clones. Fixed stamps paint outside flow and are
-// ignored.
-func onlyPinnedInkAbove(res *Result, page int, limitY, contentH float64) bool {
-	if res == nil || contentH <= 0 {
-		return false
-	}
-
-	for idx := range res.Ops {
-		paintOp := &res.Ops[idx]
-		if paintOp.Fixed || paintOp.Y >= limitY-layoutEpsilon {
-			continue
-		}
-
-		if int(paintOp.Y/contentH) != page {
-			continue
-		}
-
-		if !paintOp.Pinned {
-			return false
-		}
-	}
-
-	return true
 }
 
 // rowPaintBand returns the op range and painted Y band for a table row.
@@ -345,6 +289,10 @@ func shiftRowToPage(res *Result, row []*box, contentH float64) bool {
 	if hi <= layoutOut {
 		return false
 	}
+	// A rowspan's paint range includes the borders and backgrounds covering
+	// later rows, but it does not make each covered row indivisible. Paginate
+	// the actual starting row; otherwise the rowspan cell range can pull the
+	// same later rows forward repeatedly and leave blank pages.
 	// Move only to the next page start. Using hi*contentH when the
 	// row's measured bottom spans multiple pages (e.g. rowspan
 	// paint height leaking into rowBoxH) skipped blank pages
@@ -511,17 +459,9 @@ func repeatTableHeaderOnPages(res *Result, tblBox *box, contentH float64) {
 				deltaY := pageTop + hdrH - bodyTop
 				if deltaY > 0 {
 					shiftFlowY(res, shiftFrom, shiftTo, bodyTop-layoutCoordEpsilon, deltaY)
-					// Table cells are not always moved with the op range (skipBoxShift
-					// edge cases), so keep cell.y in step with the body shift.
-					// normalizeTableRowGaps measures paint gaps, so a cell.y drift
-					// no longer hides white seams between continuation rows.
-					shiftTableBodyBoxesFrom(tblBox, page, contentH, deltaY)
 				}
 			}
 
-			placeSliverBodyBelowHeader(res, tblBox, pageTop, hdrH)
-			// Guaranteed clearance: body must start at/after the header band.
-			ensureBodyBelowRepeatedHeader(res, tblBox, page, pageTop, hdrH, contentH)
 			cloneHeaderOps(res, hdrFirst, hdrLast, hdrTop, pageTop)
 		}
 
@@ -530,28 +470,6 @@ func repeatTableHeaderOnPages(res *Result, tblBox *box, contentH float64) {
 		}
 
 		pages = headerContinuationPages(tblBox, firstPage, res, contentH)
-	}
-}
-
-// shiftTableBodyBoxesFrom updates cell.y for body rows whose top is on or
-// after page, matching a shiftFlowY applied to those rows' ops.
-func shiftTableBodyBoxesFrom(tblBox *box, page int, contentH, deltaY float64) {
-	if tblBox == nil || deltaY == 0 || contentH <= 0 {
-		return
-	}
-
-	for _, row := range tblBox.rows[tblBox.headerRows:] {
-		_, _, top, _, ok := rowOpGeometry(row)
-		if !ok {
-			continue
-		}
-
-		topPage, pageOK := checkedFlowPageOfY(top, contentH)
-		if !pageOK || topPage < page {
-			continue
-		}
-
-		shiftTableRowBoxes(row, deltaY)
 	}
 }
 
@@ -566,88 +484,10 @@ func sortedPageKeys(pages map[int]bool) []int {
 	return out
 }
 
-// ensureBodyBelowRepeatedHeader pushes the first body ops on a continuation
-// page down when they still sit inside the repeated thead band.
-func ensureBodyBelowRepeatedHeader(
-	res *Result, tblBox *box, page int, pageTop, hdrH, contentH float64,
-) {
-	if res == nil || tblBox == nil || hdrH <= 0 {
-		return
-	}
-
-	minTop := pageTop + hdrH
-
-	shiftFrom, shiftTo, bodyTop := tableBodyRange(tblBox, page, res, contentH)
-
-	if shiftFrom < 0 || bodyTop < 0 {
-		return
-	}
-
-	if bodyTop >= minTop-layoutEpsilon {
-		return
-	}
-
-	deltaY := minTop - bodyTop
-	if deltaY > 0 {
-		shiftFlowY(res, shiftFrom, shiftTo, bodyTop-layoutCoordEpsilon, deltaY)
-		shiftTableBodyBoxesFrom(tblBox, page, contentH, deltaY)
-	}
-}
-
 const (
 	tableSliverLookback      = 8.0
 	tableSliverInspectHeight = 20.0
 )
-
-// placeSliverBodyBelowHeader pulls whole body rows that still intersect the
-// repeated-thead band (or the lookback sliver above the page) down below the
-// header. It must move each row's full op range together: shifting only the
-// ops that sit inside the band splits borders from text (fixture-60 page-3
-// empty gap under thead with body text starting a row-height lower).
-//
-//nolint:cyclop // table header sliver handling has exhaustive intersecting-row checks
-func placeSliverBodyBelowHeader(res *Result, tblBox *box, pageTop, hdrH float64) {
-	if res == nil || tblBox == nil || hdrH <= 0 {
-		return
-	}
-
-	target := pageTop + hdrH
-	loBound := pageTop - tableSliverLookback
-	hiBound := pageTop + hdrH
-
-	for _, row := range tblBox.rows[tblBox.headerRows:] {
-		first, last := rowOpRange(row)
-		if first < 0 || last < first {
-			continue
-		}
-
-		rowTop := -1.0
-		intersects := false
-
-		for idx := first; idx <= last && idx < len(res.Ops); idx++ {
-			posY := res.Ops[idx].Y
-			if rowTop < 0 || posY < rowTop {
-				rowTop = posY
-			}
-
-			if posY >= loBound && posY < hiBound {
-				intersects = true
-			}
-		}
-
-		if !intersects || rowTop < 0 {
-			continue
-		}
-
-		deltaY := target - rowTop
-		if deltaY <= layoutCoordEpsilon {
-			continue
-		}
-
-		shiftFlowY(res, first, last, rowTop-layoutCoordEpsilon, deltaY)
-		shiftTableRowBoxes(row, deltaY)
-	}
-}
 
 func accumulateSliverOp(paintOp Op, idx int, loBound, hiBound float64, fromIdx, toIdx *int, top, bottom *float64) {
 	posY := paintOp.Y

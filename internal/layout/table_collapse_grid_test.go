@@ -1,8 +1,22 @@
 package layout
 
 import (
+	"strings"
 	"testing"
 )
+
+func TestTableDirectCellsFormImplicitRow(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body>
+<table><td><div>footer timestamp</div></td><td><div>stamp</div></td></table>
+</body></html>`)
+	text := joinedText(res)
+
+	if !strings.Contains(text, "footer timestamp") || !strings.Contains(text, "stamp") {
+		t.Fatalf("direct table cells were not laid out: %q", text)
+	}
+}
 
 // border-collapse grids must stroke internal row boundaries (not only the
 // outer perimeter). Missing internal rules show up as "broken" wiki tables.

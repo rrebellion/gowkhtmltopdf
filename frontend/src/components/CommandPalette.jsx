@@ -363,23 +363,23 @@ export default function CommandPalette() {
     {
       id: 'action-github',
       title: 'View on GitHub',
-      desc: 'Open chinmay-sawant/gowkhtmltopdf repository on GitHub',
+      desc: 'Open rrebellion/gowkhtmltopdf repository on GitHub',
       category: 'Quick Actions',
       keywords: 'github source code repo git repository upstream open web',
       icon: 'github',
       action: () => {
-        window.open('https://github.com/chinmay-sawant/gowkhtmltopdf', '_blank', 'noopener,noreferrer')
+        window.open('https://github.com/rrebellion/gowkhtmltopdf', '_blank', 'noopener,noreferrer')
       },
     },
     {
       id: 'action-copy-install',
       title: 'Copy Go Install Command',
-      desc: 'go install github.com/chinmay-sawant/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.2.6',
+      desc: 'go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.0',
       category: 'Quick Actions',
-      keywords: 'install go binary cli copy command download build latest v0.2.6',
+      keywords: 'install go binary cli copy command download build latest v0.3.0',
       icon: 'copy',
       action: () => {
-        navigator.clipboard.writeText('go install github.com/chinmay-sawant/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.2.6')
+        navigator.clipboard.writeText('go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.0')
         showToast('Install command copied to clipboard!')
       },
     },

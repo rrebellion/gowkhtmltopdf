@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // styleResolutionMemo caches resolved element styles for repeated declaration
@@ -48,7 +48,12 @@ type styleMemoKey struct {
 	parent        *ResolvedStyle
 	nodeName      string
 	inline        string
+	alignHint     string
+	widthHint     string
+	heightHint    string
+	svgHints      [len(svgPresentationProperties)]string
 	remBase       float64
+	bodyZoom      float64
 	linkUnderline bool
 }
 
@@ -109,12 +114,12 @@ func ruleHitsEqual(left, right []ruleHit) bool {
 // resolveElementStyleMemo resolves one element through the memo when the pass
 // allows it and returns the interned style pointer.
 //
-// The root element is excluded: it has no parent, and its resolution is the
-// only writer of ctx.remBase, so caching it would skip that side effect.
+// The html and body elements update the rem base and body zoom in ctx;
+// caching either element would skip that side effect.
 func resolveElementStyleMemo(
 	node *html.Node, ctx *styleContext, parent *ResolvedStyle, store *styleStore,
 ) *ResolvedStyle {
-	if ctx == nil || ctx.containers != nil || node.Name == "html" || !ctx.memo.usable(parent) {
+	if ctx == nil || ctx.containers != nil || node.Name == "html" || node.Name == "body" || !ctx.memo.usable(parent) {
 		resolveElementStyle(node, ctx, parent, &store.candidate)
 
 		return store.append(store.candidate)
@@ -127,7 +132,12 @@ func resolveElementStyleMemo(
 		parent:        parent,
 		nodeName:      node.Name,
 		inline:        node.Attribute("style"),
+		alignHint:     htmlAlignHint(node),
+		widthHint:     htmlTableDimensionHint(node, "width"),
+		heightHint:    htmlTableDimensionHint(node, "height"),
+		svgHints:      svgPresentationHints(node),
 		remBase:       ctx.remBase,
+		bodyZoom:      ctx.bodyZoom,
 		linkUnderline: linkUnderlinePolicy(ctx, node),
 	}
 

@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/css"
+	"github.com/rrebellion/gowkhtmltopdf/css"
 )
 
 // TestRelayoutRegatesLinkedSheets pins the collection-time viewport gate: a

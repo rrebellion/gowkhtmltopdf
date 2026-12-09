@@ -3,8 +3,8 @@ package layout_test
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/layout"
+	"github.com/rrebellion/gowkhtmltopdf/css"
+	"github.com/rrebellion/gowkhtmltopdf/layout"
 )
 
 // relayout restyles styled for a new viewport and state.

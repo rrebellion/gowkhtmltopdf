@@ -52,9 +52,8 @@ export default function Footer() {
       </span>
       <span>
         <Link to="/about" className="footer-link">About</Link> · MIT ·{' '}
-        <a href="https://github.com/chinmay-sawant/gowkhtmltopdf" target="_blank" rel="noopener noreferrer">source</a>
+        <a href="https://github.com/rrebellion/gowkhtmltopdf" target="_blank" rel="noopener noreferrer">source</a>
       </span>
     </footer>
   )
 }
-

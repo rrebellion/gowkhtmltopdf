@@ -5,8 +5,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // BenchmarkChromeCasePDFs renders every Chrome interaction case through the

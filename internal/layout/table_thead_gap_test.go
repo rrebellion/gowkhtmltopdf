@@ -4,12 +4,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // Continuation-page body rows under a repeated thead must stay grid-adjacent.
@@ -112,7 +113,6 @@ func layoutFixture60Result(
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	pdfDoc := pdf.NewDocument()
 
 	if err := Paint(pdfDoc, res, PaintOptions{
@@ -244,70 +244,79 @@ func TestRowPaintBandPrefersVerticalRules(t *testing.T) {
 	}
 }
 
-// Last body row on a page whose next row continues on the following page must
-// get a full-width bottom seal (fixture-60 pages ending at props 31 and 46).
+// The last body row before each continuation page must have a bottom seal.
+// Row numbers are discovered from pagination, not pinned to old font metrics.
 func TestFixture60PageBottomRowsAreSealed(t *testing.T) {
 	t.Parallel()
 
-	res, table, _ := layoutFixture60(t)
+	res, table, contentH := layoutFixture60(t)
 
-	assertBottomRowsSealed(t, table, res)
+	assertBottomRowsSealed(t, table, res, contentH)
 }
 
-func assertBottomRowsSealed(t *testing.T, table *box, res *Result) {
+func assertBottomRowsSealed(t *testing.T, table *box, res *Result, contentH float64) {
 	t.Helper()
 
-	for _, want := range []string{"31", "46"} {
-		assertBottomRowSealed(t, table, res, want)
+	checked := 0
+
+	for rowIdx := table.headerRows; rowIdx+1 < len(table.rows); rowIdx++ {
+		top := rowYBounds(table.rows[rowIdx], res)
+		nextTop := rowYBounds(table.rows[rowIdx+1], res)
+
+		if top < 0 || nextTop < 0 || int(top/contentH) == int(nextTop/contentH) {
+			continue
+		}
+
+		assertBottomRowSealed(t, table, res, rowIdx, contentH)
+
+		checked++
+	}
+
+	if checked == 0 {
+		t.Fatal("fixture-60 has no page-ending body rows")
 	}
 }
 
-func assertBottomRowSealed(t *testing.T, table *box, res *Result, want string) {
+func assertBottomRowSealed(t *testing.T, table *box, res *Result, rowIdx int, contentH float64) {
 	t.Helper()
-
-	rowIdx := findRowWithText(table, res, want)
-	if rowIdx < 0 {
-		t.Fatalf("idx %s not found", want)
-	}
 
 	bandFirst, bandLast, bandTop, bot, ok := rowPaintBand(table.rows[rowIdx], res)
 	_ = bandFirst
 	_ = bandLast
-	_ = bandTop
 
 	if !ok {
-		t.Fatalf("idx %s: no paint band", want)
+		t.Fatalf("row %d: no paint band", rowIdx)
 	}
 
-	if !hasFullWidthSeal(res, bot) {
-		t.Fatalf("idx %s: missing full-width bottom seal at y=%.2f", want, bot)
+	// A row's grid may be split at the physical page boundary.
+	bot = math.Min(bot, float64(int(bandTop/contentH)+1)*contentH)
+	if !hasFullWidthSeal(res, bot, table.x, table.x+table.w) {
+		t.Fatalf("row %d: missing full-width bottom seal at y=%.2f", rowIdx, bot)
 	}
 }
 
-func findRowWithText(table *box, res *Result, want string) int {
-	for rowIdx, row := range table.rows {
-		first, last, _, _, ok := rowPaintBand(row, res)
-		if !ok {
-			continue
-		}
-
-		for i := first; i <= last && i < len(res.Ops); i++ {
-			if res.Ops[i].Kind == OpText && res.Ops[i].Text == want {
-				return rowIdx
-			}
-		}
-	}
-
-	return -1
-}
-
-func hasFullWidthSeal(res *Result, bot float64) bool {
-	for _, paintOp := range res.Ops {
-		if paintOp.Kind != OpLine || paintOp.H > 0.01 || paintOp.W < 400 {
-			continue
+func hasFullWidthSeal(res *Result, bot, left, right float64) bool {
+	type interval struct{ left, right float64 }
+	var spans []interval
+	visitLineOps(res.Ops, func(paintOp Op) {
+		if paintOp.Kind != OpLine || math.Abs(paintOp.H) > 0.01 || paintOp.W <= 0 {
+			return
 		}
 
 		if math.Abs(paintOp.Y-bot) <= 1.0 {
+			spans = append(spans, interval{paintOp.X, paintOp.X + paintOp.W})
+		}
+	})
+	sort.Slice(spans, func(i, j int) bool { return spans[i].left < spans[j].left })
+	// A collapsed grid can close the row with one segment per cell.
+	// Require continuous coverage, not one long op or a sum with gaps.
+	for _, span := range spans {
+		if span.left > left+0.01 {
+			return false
+		}
+		left = math.Max(left, span.right)
+
+		if left >= right-0.01 {
 			return true
 		}
 	}

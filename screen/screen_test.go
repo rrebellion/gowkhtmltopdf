@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/screen"
+	"github.com/rrebellion/gowkhtmltopdf/screen"
 )
 
 const pngSignature = "\x89PNG\r\n\x1a\n"

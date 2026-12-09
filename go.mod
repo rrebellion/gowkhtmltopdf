@@ -1,8 +1,6 @@
-module github.com/chinmay-sawant/gowkhtmltopdf
+module github.com/rrebellion/gowkhtmltopdf
 
-go 1.26
-
-toolchain go1.26.4
+go 1.26.4
 
 require (
 	github.com/go-text/typesetting v0.3.4

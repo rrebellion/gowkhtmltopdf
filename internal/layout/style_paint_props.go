@@ -3,7 +3,7 @@ package layout
 import (
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 const (
@@ -63,19 +63,29 @@ func applySVGPresentationProps(style *ResolvedStyle, prop, value string, fsize f
 		if strings.EqualFold(strings.TrimSpace(value), "none") {
 			style.Fill = [3]float64{}
 			style.FillSet = true
-			style.FillOpacity = 0
+			style.FillNone = true
+			style.FillCurrentColor = false
 		} else if color, parsed := parseUsedColor(value, style.Color); parsed {
 			style.Fill = color
 			style.FillSet = true
+			style.FillNone = false
+			style.FillCurrentColor = isCurrentColor(value)
 		}
 	case "fill-opacity":
 		if opacity, parsed := parseOpacityValue(value); parsed {
 			style.FillOpacity = opacity
 		}
 	case "stroke":
-		if color, parsed := parseUsedColor(value, style.Color); parsed {
+		if strings.EqualFold(strings.TrimSpace(value), "none") {
+			style.Stroke = [3]float64{}
+			style.StrokeSet = true
+			style.StrokeNone = true
+			style.StrokeCurrentColor = false
+		} else if color, parsed := parseUsedColor(value, style.Color); parsed {
 			style.Stroke = color
 			style.StrokeSet = true
+			style.StrokeNone = false
+			style.StrokeCurrentColor = isCurrentColor(value)
 		}
 	case "stroke-width":
 		if width, parsed := plainLength(value, fsize, 0); parsed {

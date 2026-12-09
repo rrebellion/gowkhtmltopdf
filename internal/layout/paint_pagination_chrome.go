@@ -8,6 +8,8 @@ import (
 func calculateChromeInkBottom(res *Result, boxNode *box, oldBottom float64, owners map[int]*box) (float64, bool) {
 	inkBottom := boxNode.y
 	hasInk := false
+	positionedContext := chromePositionedContext(res, boxNode, owners)
+	positionedRanges := independentPositionedRanges(boxNode)
 
 	for idx := boxNode.opStart; idx <= boxNode.opEnd; idx++ {
 		// An op that paints a later sibling's chrome is not this box's ink:
@@ -21,7 +23,8 @@ func calculateChromeInkBottom(res *Result, boxNode *box, oldBottom float64, owne
 		// A displaced own border rule is frame chrome, not content ink: a
 		// shift can leave the rule away from the box edge, opOwnedBy then
 		// fails, and the rule would inflate the box height below its content.
-		if opOwnedBy(&operation, boxNode, opOwnerChrome) || operation.Positioned ||
+		if opOwnedBy(&operation, boxNode, opOwnerChrome) ||
+			excludedPositionedInk(operation, idx, positionedContext, positionedRanges) ||
 			ownFrameRuleShape(&operation, boxNode) || foreignFrameRail(&operation, boxNode) {
 			continue
 		}
@@ -222,13 +225,16 @@ func hasDefiniteHeight(boxNode *box) bool {
 // the box bottom (pagination displaced it) rather than natural overflow that
 // starts inside the box. A definite-height box may grow only for the former.
 func chromeContentDisplaced(res *Result, boxNode *box, oldBottom float64, owners map[int]*box) bool {
+	positionedContext := chromePositionedContext(res, boxNode, owners)
+	positionedRanges := independentPositionedRanges(boxNode)
 	for idx := boxNode.opStart; idx <= boxNode.opEnd && idx < len(res.Ops); idx++ {
 		if owner := owners[idx]; owner != nil && owner != boxNode {
 			continue
 		}
 
 		operation := res.Ops[idx]
-		if opOwnedBy(&operation, boxNode, opOwnerChrome) || operation.Positioned ||
+		if opOwnedBy(&operation, boxNode, opOwnerChrome) ||
+			excludedPositionedInk(operation, idx, positionedContext, positionedRanges) ||
 			ownFrameRuleShape(&operation, boxNode) {
 			continue
 		}
@@ -393,6 +399,17 @@ func hasOwnVerticalChrome(ops []Op, boxNode *box, owners map[int]*box) bool {
 	rightBorder := style.BorderRight.Width > 0 && style.BorderRight.Style != cssDisplayNone
 	if !leftBorder && !rightBorder {
 		return false
+	}
+	// A uniform rounded frame is one full OpStrokeRect, not separate side
+	// lines. It needs the same post-pagination height repair as straight rails.
+	for idx := boxNode.opStart; idx <= boxNode.opEnd && idx < len(ops); idx++ {
+		if owner := owners[idx]; owner != nil && owner != boxNode {
+			continue
+		}
+		if ops[idx].Kind == OpStrokeRect && ops[idx].StrokeMask == 0 &&
+			opOwnedBy(&ops[idx], boxNode, opOwnerChrome) {
+			return true
+		}
 	}
 
 	found := false

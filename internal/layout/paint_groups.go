@@ -3,7 +3,7 @@ package layout
 import (
 	"fmt"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // groupFrame is one open element group while a page fragment is painted.

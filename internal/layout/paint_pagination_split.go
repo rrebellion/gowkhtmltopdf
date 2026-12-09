@@ -229,6 +229,13 @@ func openFullFrameStrokeFragment(paintOp Op, isFirst, isLast bool) Op {
 // openStrokeFragment clears borders that would falsely close a multi-page
 // frame at an intermediate page edge.
 func openStrokeFragment(paintOp Op, isFirst, isLast bool) Op {
+	// Expand the uniform-radius fallback before clearing individual corners.
+	// Otherwise opening one page edge can erase the surviving corners too.
+	rx, ry := OpRadiiXY(&paintOp)
+	paintOp.RadiusTopLeft, paintOp.RadiusTopRight = rx[0], rx[1]
+	paintOp.RadiusBottomRight, paintOp.RadiusBottomLeft = rx[2], rx[3]
+	paintOp.RadiusTopLeftY, paintOp.RadiusTopRightY = ry[0], ry[1]
+	paintOp.RadiusBottomRightY, paintOp.RadiusBottomLeftY = ry[2], ry[3]
 	switch paintOp.StrokeMask {
 	case StrokeMaskTop:
 		return paintOp

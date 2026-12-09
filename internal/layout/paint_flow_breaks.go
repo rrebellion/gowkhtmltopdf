@@ -4,7 +4,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // Break-pass pagination constants: text-ink ratios, keep-together thresholds,
@@ -1239,14 +1239,26 @@ func isHeadingName(name string) bool {
 // normalizeLeadingRoundedCallouts removes a leading continuation gap from a
 // short rounded block when no text or image ink precedes it on that page.
 //
-//nolint:wsl // the 32pt band is the renderer's continuation-gap threshold
+//nolint:cyclop // Callout normalization accounts for page fragments and rounded edge ownership.
 func normalizeLeadingRoundedCallouts(res *Result, contentH float64) {
 	if res == nil || contentH <= 0 {
 		return
 	}
 
+	var tableCellBoxes map[*box]bool
+
 	for _, boxNode := range flowBoxList(res) {
 		if boxNode.height <= 0 || boxNode.height > contentH*0.35 || !hasRoundedOwnChrome(res, boxNode) {
+			continue
+		}
+
+		if tableCellBoxes == nil {
+			tableCellBoxes = boxesInsideTableCells(res.root)
+		}
+		// A rounded block inside a table cell is cell content, not a leading
+		// page continuation. Pulling the later same-page boxes up would move
+		// following table rows without moving the row that owns the block.
+		if tableCellBoxes[boxNode] {
 			continue
 		}
 
@@ -1259,6 +1271,7 @@ func normalizeLeadingRoundedCallouts(res *Result, contentH float64) {
 
 		pageTop := float64(page) * contentH
 		leadingOffset := boxNode.y - pageTop
+
 		if leadingOffset <= layoutEpsilon || leadingOffset > 32 {
 			continue
 		}
@@ -1267,6 +1280,29 @@ func normalizeLeadingRoundedCallouts(res *Result, contentH float64) {
 		// and can undo page-break-before:always (fixture-56 domain-05).
 		shiftSamePageFromY(res, boxNode.y-layoutCoordEpsilon, page, contentH, pageTop-boxNode.y)
 	}
+}
+
+func boxesInsideTableCells(root *box) map[*box]bool {
+	inside := make(map[*box]bool)
+	var walk func(current *box, insideCell bool)
+	walk = func(current *box, insideCell bool) {
+		if current == nil {
+			return
+		}
+
+		if insideCell {
+			inside[current] = true
+		}
+
+		insideCell = insideCell || current.kind == boxKindCell
+		for _, child := range current.children {
+			walk(child, insideCell)
+		}
+	}
+
+	walk(root, false)
+
+	return inside
 }
 
 func shiftSamePageOps(res *Result, fromY float64, page int, contentH, deltaY float64) {

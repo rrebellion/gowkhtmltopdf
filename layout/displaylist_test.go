@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/layout"
+	"github.com/rrebellion/gowkhtmltopdf/css"
+	"github.com/rrebellion/gowkhtmltopdf/html"
+	"github.com/rrebellion/gowkhtmltopdf/layout"
 )
 
 func displayOf(t *testing.T, source string) *layout.Display {

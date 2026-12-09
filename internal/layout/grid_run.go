@@ -4,7 +4,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // GridSeg is one line segment of an OpGridRun, in canvas coordinates.

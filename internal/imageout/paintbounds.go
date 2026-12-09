@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
 )
 
 const (
