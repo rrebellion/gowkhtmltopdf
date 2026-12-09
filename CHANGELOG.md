@@ -6,7 +6,7 @@ binaries at build time (see README "Versioning").
 
 ## Unreleased
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-09)
 
 ### Changed
 
