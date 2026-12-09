@@ -587,7 +587,7 @@ func TestPDF17InfoAndOutlineUnicodeUTF16BE(t *testing.T) {
 		t.Errorf("PDF 1.7 Info dictionary missing /Producer (gowkhtmltopdf 1.7)")
 	}
 
-	// 2. PDF 1.4 with em dash folds to Latin-1 \227.
+	// PDF 1.4 also preserves Unicode metadata as UTF-16BE.
 	doc14 := NewDocument()
 	doc14.SetInfo("Title", "Annual Report — 2026")
 	doc14.AddPage(200, 200)
@@ -598,8 +598,10 @@ func TestPDF17InfoAndOutlineUnicodeUTF16BE(t *testing.T) {
 	}
 
 	str14 := buf14.String()
-	if !strings.Contains(str14, "/Title (Annual Report \\227 2026)") {
-		t.Errorf("PDF 1.4 title should fold to Latin-1 \\227, got:\n%s", str14)
+	wantTitle := "/Title <FEFF0041006E006E00750061006C0020005200650070006F007200740020201400200032003000320036>"
+
+	if !strings.Contains(str14, wantTitle) {
+		t.Errorf("PDF 1.4 title should preserve the full Unicode text as UTF-16BE, got:\n%s", str14)
 	}
 
 	if !strings.Contains(str14, "/Producer (gowkhtmltopdf 1.4)") {

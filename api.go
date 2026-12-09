@@ -10,13 +10,13 @@ import (
 	"io"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/errs"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/imageout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/line"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/errs"
+	"github.com/rrebellion/gowkhtmltopdf/internal/imageout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/line"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // LibraryVersion is the upstream wkhtmltopdf settings-surface identifier. It

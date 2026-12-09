@@ -3,7 +3,7 @@ package cli
 import (
 	"strconv"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // flagApplier receives (cmd, cur, vals) and mutates settings. Bool flags get

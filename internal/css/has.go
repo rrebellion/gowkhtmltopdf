@@ -4,7 +4,7 @@ import (
 	"iter"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 // matchingParen returns the index of the ')' that matches str[open]=='('.

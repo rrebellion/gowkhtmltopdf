@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	gowk "github.com/chinmay-sawant/gowkhtmltopdf"
+	gowk "github.com/rrebellion/gowkhtmltopdf"
 )
 
 const (

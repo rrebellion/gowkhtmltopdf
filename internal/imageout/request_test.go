@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/imageout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/imageout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 func TestRequestValidateRejectsMultipleInputs(t *testing.T) {

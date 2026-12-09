@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	gowkhtmltopdf "github.com/chinmay-sawant/gowkhtmltopdf"
+	gowkhtmltopdf "github.com/rrebellion/gowkhtmltopdf"
 )
 
 func TestImageValidationErrorsAreInvalidArguments(t *testing.T) {

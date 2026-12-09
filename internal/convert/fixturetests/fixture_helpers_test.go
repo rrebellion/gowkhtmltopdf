@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	convert "github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	convert "github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // runPDF executes the public conversion boundary used by the fixture suite.
@@ -76,7 +76,8 @@ func attachHFCompanions(req *convert.Request, dir, file string) {
 }
 
 // requestForFixture uses A4, default margins, backgrounds, local file access,
-// and the repo's fixture fonts so host fonts cannot change the output checks.
+// and the same optional Droid font path as `make samples` so output samples
+// and test conversions choose the same CJK fallback when it is installed.
 func requestForFixture(t *testing.T, file string) *convert.Request {
 	t.Helper()
 	dir := t.TempDir()
@@ -96,6 +97,11 @@ func requestForFixture(t *testing.T, file string) *convert.Request {
 
 	testFonts := filepath.Join("..", "..", "..", "testdata", "fonts")
 	global.FontPaths = []string{testFonts}
+	systemDroid := "/usr/share/fonts/truetype/droid"
+
+	if _, err := os.Stat(systemDroid); err == nil {
+		global.FontPaths = append([]string{systemDroid}, global.FontPaths...)
+	}
 
 	if file == "fixture-27-cjk-fontpath.html" {
 		global.FontPaths = append(global.FontPaths,

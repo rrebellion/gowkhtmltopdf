@@ -3,7 +3,7 @@ package layout
 import (
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 const (
@@ -34,8 +34,8 @@ const (
 	glueNowrapEmFactor  = 8
 	inlineFitEpsilon    = 0.01
 	floatClearEpsilon   = 0.5
-	tailGapBaseFactor   = 2.5
-	tailGapNarrowFactor = 3.5
+	tailGapBaseFactor   = 3.5
+	tailGapNarrowFactor = 4
 	inlineHalfDivisor   = 2
 )
 
@@ -44,8 +44,13 @@ type inlineItem struct {
 	text     string
 	style    *ResolvedStyle
 	w, h     float64 // text: run width + line height; image: placed size
+	paintW   float64 // optional image paint width, distinct from inline advance
+	paintH   float64 // optional image paint height, distinct from inline advance
+	baseline float64 // inline-block baseline offset from its border-box top
 	marginL  float64 // leading horizontal margin (e.g. span margin-left)
 	marginR  float64 // trailing horizontal margin
+	marginT  float64 // top margin contributes to atomic inline ascent
+	marginB  float64 // bottom margin contributes to atomic inline descent
 	img      bool
 	thumbImg bool // img inside a collapsed wiki figure; outer frame owns L/R/T
 	chrome   bool // text belongs to an inline element with its own decoration
@@ -126,6 +131,16 @@ func (e *engine) makeInflowPseudoItem(
 	}
 
 	item := e.textItem(txt, pstyle)
+
+	if pstyle.Display == cssDisplayInlineBlock {
+		minWidth := e.scalePt(pstyle.MinWidth)
+		if minWidth > item.w {
+			item.w = minWidth
+		}
+		item.marginL = e.scalePt(pstyle.MarginLeft)
+		item.marginR = e.scalePt(pstyle.MarginRight)
+	}
+
 	e.enableInlineChrome(&item)
 
 	return item, true
@@ -197,7 +212,7 @@ func (e *engine) layoutInlineFloats(
 			floats = &localFloats
 		}
 
-		parentLH := surroundingLineHeight(blockStyle, letter[0].style) * e.scale
+		parentLH := e.surroundingLineHeight(blockStyle, letter[0].style) * e.scale
 		e.placeInitialLetter(boxNode, letter, contentX, leftY, parentLH, floats)
 		items = rest
 		if len(items) == 0 {
@@ -258,7 +273,19 @@ func (e *engine) layoutInlineFloats(
 			idx++ // consume br
 		}
 
+		//nolint:nestif // Forced breaks and oversized unbreakable items need separate recovery paths.
 		if end == start {
+			if start < len(items) && items[start].forceBreak {
+				leftY += e.surroundingLineHeight(blockStyle, nil) * e.scale
+				lineCount++
+
+				if clampLimit > 0 && lineCount >= clampLimit {
+					break
+				}
+
+				continue
+			}
+
 			// Single unbreakable item wider than line — still emit it.
 			if idx < len(items) && !items[idx].forceBreak {
 				idx++
@@ -1021,6 +1048,10 @@ func (e *engine) emitLine( //nolint:funlen
 		boxNode.firstBaseline = baseline
 	}
 
+	if boxNode != nil {
+		boxNode.lastBaseline = baseline
+	}
+
 	return lineH
 }
 
@@ -1168,7 +1199,7 @@ func (e *engine) trimTrailingSpace(line []inlineItem) {
 // block + trimStart/trimEnd apply CSS text-box-trim / text-box-edge on the
 // first and last line of a block container.
 //
-//nolint:cyclop // line metrics combine inline item classes and chrome
+//nolint:cyclop,gocognit // Line metrics combine inline item classes and chrome.
 func (e *engine) lineMetrics( //nolint:funlen
 	line []inlineItem, lineY float64, block *ResolvedStyle, trimStart, trimEnd bool,
 ) (float64, float64) {
@@ -1182,7 +1213,19 @@ func (e *engine) lineMetrics( //nolint:funlen
 		}
 
 		if item.img || item.blockBox != nil {
+			if item.img && item.style != nil &&
+				(item.style.Position == positionAbsolute || item.style.Position == positionFixed) {
+				// Absolutely positioned replaced elements do not participate in
+				// inline line-box sizing. Their paint is shifted later by the
+				// positioned-layout pass; counting their declared viewport here
+				// incorrectly stretches table rows (and their borders).
+				continue
+			}
+
 			ascent, descent := e.atomicInlineAlign(item)
+			ascent += item.marginT
+			descent += item.marginB
+
 			if ascent > maxAscent {
 				maxAscent = ascent
 			}
@@ -1195,9 +1238,15 @@ func (e *engine) lineMetrics( //nolint:funlen
 		}
 
 		ascent, descent := e.inlineFontMetrics(item.text, item.style)
-		lh := lineHeightOf(item.style) * e.scale
+		lineHeight := e.lineHeightOf(item.style) * e.scale
 
-		extra := (lh - ascent - descent) / inlineHalfDivisor
+		if item.style.LineHeight > 0 && lineHeight > 0 && ascent+descent > lineHeight {
+			factor := lineHeight / (ascent + descent)
+			ascent *= factor
+			descent *= factor
+		}
+
+		extra := (lineHeight - ascent - descent) / inlineHalfDivisor
 		if extra < 0 {
 			extra = 0
 		}
@@ -1212,7 +1261,7 @@ func (e *engine) lineMetrics( //nolint:funlen
 		}
 
 		itemAscent, itemDescent := e.adjustTextBoxMetrics(
-			metricStyle, face, item.style.FontSize*e.scale,
+			metricStyle, face, e.textFontSize(item.style),
 			ascent, descent, extra, trimStart, trimEnd,
 		)
 
@@ -1247,6 +1296,10 @@ func (e *engine) atomicInlineAlign(item *inlineItem) (float64, float64) {
 		case cssVerticalAlignTop, cssVerticalAlignMiddle, cssVerticalAlignBottom:
 			return item.h, 0
 		}
+	}
+
+	if item.baseline > 0 && item.baseline < item.h {
+		return item.baseline, item.h - item.baseline
 	}
 
 	shift := 0.0

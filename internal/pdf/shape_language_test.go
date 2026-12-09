@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf/assets"
 	"github.com/go-text/typesetting/language"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf/assets"
 )
 
 // bundledDejaVu parses the in-tree DejaVu Sans face, which carries a Cyrillic

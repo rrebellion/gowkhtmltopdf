@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 // TestFixture13PreBackgroundTouchesBottomBorder locks the visual contract for
@@ -166,8 +166,8 @@ func paintGoldenFixture(t *testing.T, name string) (*Result, float64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	doc := pdf.NewDocument()
+
 	if err := Paint(doc, res, PaintOptions{
 		PageWidth: pageW, PageHeight: pageH,
 		MarginTop: mat, MarginBottom: mat, MarginLeft: mat, MarginRight: mat,

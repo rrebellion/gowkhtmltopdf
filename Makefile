@@ -7,6 +7,11 @@
 # }
 # (enforced by internal/pdf.TestDirectModuleAllowlist).
 
+# Exact PDF byte pins depend on the Go compression implementation. Use the
+# go.mod toolchain by default, even when a newer Go is installed on the host.
+PROJECT_GO_TOOLCHAIN := go$(shell sed -n 's/^go //p' go.mod)
+export GOTOOLCHAIN ?= $(PROJECT_GO_TOOLCHAIN)
+
 # Pin golangci-lint for local + CI reproducibility. Override: make lint GOLANGCI_LINT_VERSION=vX.Y.Z
 # Build with the local toolchain (go1.26.4): golangci-lint refuses to run when the
 # binary's Go version is lower than the module's targeted Go version.
@@ -55,15 +60,24 @@ test-race:
 # Runs every linter enabled in .golangci.yml (enable-all), the file-size gate
 # (scripts/check-file-size.sh), then frontend `npm run lint` (ESLint plus
 # src/data content/config checks). Installs the pinned golangci-lint binary
-# into $(go env GOPATH)/bin when missing. Always builds with GOTOOLCHAIN=local
-# so the binary matches go.mod's go1.26 toolchain.
+# into GOBIN (or GOPATH/bin) when missing, using the project toolchain.
+# Run the installed path directly; that directory need not be on PATH.
 lint:
-	@command -v golangci-lint >/dev/null 2>&1 || { \
-		echo "golangci-lint not found; installing $(GOLANGCI_LINT_VERSION) with local Go toolchain..."; \
-		GOTOOLCHAIN=local go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
-	}
-	golangci-lint version
-	golangci-lint run ./...
+	@set -eu; \
+	linter=$$(command -v golangci-lint || true); \
+	if [ -z "$$linter" ]; then \
+		bin_dir=$$(go env GOBIN); \
+		if [ -z "$$bin_dir" ]; then \
+			bin_dir="$$(go env GOPATH | cut -d: -f1)/bin"; \
+		fi; \
+		linter="$$bin_dir/golangci-lint"; \
+		if [ ! -x "$$linter" ]; then \
+			echo "Installing golangci-lint $(GOLANGCI_LINT_VERSION)..."; \
+			go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
+		fi; \
+	fi; \
+	"$$linter" version; \
+	"$$linter" run --concurrency=2 ./...
 	$(MAKE) size-check
 	$(MAKE) lint-frontend
 
@@ -81,7 +95,7 @@ lint-frontend:
 	fi
 	npm --prefix frontend run lint
 
-CLI_VERSION_LDFLAGS := -X github.com/chinmay-sawant/gowkhtmltopdf/internal/cli.Version=$(shell cat VERSION)
+CLI_VERSION_LDFLAGS := -X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=$(shell cat VERSION)
 
 # Stamps the c-shared library (bindings/c) with the repo VERSION. Kept separate
 # from CLI_VERSION_LDFLAGS so the opt-in cgo build never touches the pure-Go
@@ -188,6 +202,10 @@ samples:
 	for f in testdata/golden/fixture-*.html; do \
 		case "$$f" in *-header.html|*-footer.html) continue;; esac; \
 		name=$$(basename "$$f" .html); \
+		fixture_font_flags="$$FONT_FLAGS"; \
+		if [ "$$name" = "fixture-27-cjk-fontpath" ] && [ -d testdata/fixture-27-fonts ]; then \
+			fixture_font_flags="$$fixture_font_flags --font-path testdata/fixture-27-fonts"; \
+		fi; \
 		id=$$(printf '%s\n' "$$name" | sed -n 's/^\(fixture-[0-9][0-9]*\).*/\1/p'); \
 		HF_FLAGS=""; \
 		if [ -n "$$id" ] && [ -f "testdata/golden/$$id-header.html" ]; then \
@@ -196,7 +214,7 @@ samples:
 		if [ -n "$$id" ] && [ -f "testdata/golden/$$id-footer.html" ]; then \
 			HF_FLAGS="$$HF_FLAGS --footer-html testdata/golden/$$id-footer.html --margin-bottom -1"; \
 		fi; \
-		go run ./cmd/gowkhtmltopdf --allow-local-files $$FONT_FLAGS $$HF_FLAGS -o "output/$$name.pdf" "$$f"; \
+		go run ./cmd/gowkhtmltopdf --allow-local-files $$fixture_font_flags $$HF_FLAGS -o "output/$$name.pdf" "$$f"; \
 	done
 	# Version / compliance smokes (unreleased 0.2.2): same two fixtures in four dirs.
 	mkdir -p output/pdf-1.7 output/pdf-1.7-compliance output/pdf-2.0 output/pdf-2.0-compliance

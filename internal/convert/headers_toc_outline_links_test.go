@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // longBody builds an HTML body long enough to span at least two pages.
@@ -290,6 +290,30 @@ func TestHTMLHeader(t *testing.T) {
 	data := runPDF(t, cmd)
 	if !bytes.Contains(data, []byte("HEADERMARK")) {
 		t.Error("HTML header text not present in output")
+	}
+}
+
+//nolint:lll // Keep the compact HTML document as the exact regression input.
+func TestFixedNegativeBottomSigningFooterMatchesPageBottom(t *testing.T) {
+	t.Parallel()
+
+	html := `<html><head><style>body{margin:0;width:210mm;height:297mm}</style></head><body><table style="position:fixed;bottom:-195px;right:90px"><tr><td style="border-right:1px solid #2f67bb"><div>FOOTERDATE</div><span>FOOTERTOKEN</span></td><td><svg width="140" height="30" viewBox="0 0 140 30"><path d="M0 0h140v30H0z" fill="#2f67bb"/></svg></td></tr></table></body></html>`
+	cmd, _ := newCommand(t, html, filepath.Join(t.TempDir(), "out.pdf"))
+	cmd.Global.UseCompression = false
+	data := runPDF(t, cmd)
+
+	date := regexp.MustCompile(`BT\n([\d.]+) ([-\d.]+) Td\n0 Tc\n\(FOOTERDATE\)`).FindSubmatch(data)
+	if len(date) != 3 {
+		t.Fatal("signing footer date not found in PDF")
+	}
+	baselineY, err := strconv.ParseFloat(string(date[2]), 64)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if baselineY < 20 || baselineY > 60 {
+		t.Fatalf("signing footer baseline y=%.2f, want near page bottom (20-60pt)", baselineY)
 	}
 }
 

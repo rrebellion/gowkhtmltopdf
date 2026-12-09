@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdfprofile"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdfprofile"
 )
 
 func TestParsePDFProfileValid(t *testing.T) {

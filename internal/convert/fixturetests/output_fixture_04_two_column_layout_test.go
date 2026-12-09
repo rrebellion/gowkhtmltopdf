@@ -26,28 +26,34 @@ func TestOutputFixture04TwoColumnLayout(t *testing.T) {
 	rightFill := [3]float64{247.0 / 255, 244.0 / 255, 238.0 / 255}
 	leftBorder := [3]float64{197.0 / 255, 213.0 / 255, 232.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Product Brief - Widget 2.0",
-		28.346, 798.397, 16, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "Executive summary",
-		44.346, 743.780, 11, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "Key numbers",
-		309.890, 743.780, 11, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Product Brief - Widget 2.0",
+		28.346,
+		803.285,
+		12.8,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
+	assertOpsTextRun(t, committed, 1, "Executive summary", 41.146, 761.57, 8.8, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(t, committed, 1, "Key numbers", 307.44, 761.57, 8.8, "LiberationSans-Bold", headingBlue)
 	assertOpsTextRun(t, committed, 1,
 		"The two-column body above is a table with two fixed-width cells. "+
 			"Float lite (`float`/`clear`) is also supported for invoice",
 		28.346, 596.277, 10, "LiberationSans-Regular", ink)
 
-	assertOpsFillRect(t, committed, 1, 35.846, 621.494, 258.044, 141.200, leftFill)
-	assertOpsFillRect(t, committed, 1, 301.390, 621.494, 258.044, 141.200, rightFill)
-	assertOpsStrokeSegment(t, committed, 1,
-		35.846, 762.694, 293.890, 762.694, leftBorder, 0.75)
+	assertOpsFillRect(t, committed, 1, 34.346, 685.824, 260.294, 89.6, leftFill)
+	assertOpsFillRect(t, committed, 1, 300.64, 685.824, 260.294, 89.6, rightFill)
+	assertOpsStrokeSegment(t, committed, 1, 34.346, 775.424, 294.64, 775.424, leftBorder, 0.6)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1", committed.Pages, len(committed.MediaBoxes))
 	}
 
-	if len(committed.Texts) != 25 {
-		t.Errorf("text runs = %d, want 25", len(committed.Texts))
+	if len(committed.Texts) != 21 {
+		t.Errorf("text runs = %d, want 21", len(committed.Texts))
 	}
 
 	if len(committed.Strokes) != 8 {

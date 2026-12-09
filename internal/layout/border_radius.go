@@ -3,7 +3,7 @@ package layout
 import (
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
 // splitRadiusSlash splits CSS border-radius slash syntax into the horizontal
@@ -186,6 +186,30 @@ func clearCornerRadiiY(style *ResolvedStyle) {
 
 const borderRadiusPercentBasis = 100.0
 
+// usedBorderRadiiXY converts absolute CSS radii to layout points before the
+// overlap reduction. Percentage radii already use scaled box dimensions.
+func (e *engine) usedBorderRadiiXY(sty ResolvedStyle, width, height float64) ([4]float64, [4]float64) {
+	if sty.BorderRadiusPercent < 0 {
+		sty.BorderRadius = e.scalePt(sty.BorderRadius)
+		sty.BorderRadiusTopLeft = e.scalePt(sty.BorderRadiusTopLeft)
+		sty.BorderRadiusTopRight = e.scalePt(sty.BorderRadiusTopRight)
+		sty.BorderRadiusBottomRight = e.scalePt(sty.BorderRadiusBottomRight)
+		sty.BorderRadiusBottomLeft = e.scalePt(sty.BorderRadiusBottomLeft)
+		sty.BorderRadiusTopLeftY = e.scalePt(sty.BorderRadiusTopLeftY)
+		sty.BorderRadiusTopRightY = e.scalePt(sty.BorderRadiusTopRightY)
+		sty.BorderRadiusBottomRightY = e.scalePt(sty.BorderRadiusBottomRightY)
+		sty.BorderRadiusBottomLeftY = e.scalePt(sty.BorderRadiusBottomLeftY)
+	}
+
+	return usedBorderRadiiXY(sty, width, height)
+}
+
+func (e *engine) usedBorderRadius(sty ResolvedStyle, width, height float64) float64 {
+	radii, _ := e.usedBorderRadiiXY(sty, width, height)
+
+	return uniformRadius(radii)
+}
+
 // usedBorderRadiiXY resolves both axes of a box's corner ellipses together.
 // Percent radii resolve against width on X and height on Y. Absolute circular
 // shorthand (Y left 0) copies X onto Y before a unified CSS overlap scale so
@@ -232,16 +256,6 @@ func usedBorderRadiiXY(sty ResolvedStyle, width, height float64) ([4]float64, [4
 	scaleRadiiXY(radiusX[:], radiusY[:], width, height)
 
 	return radiusX, radiusY
-}
-
-func usedBorderRadii(sty ResolvedStyle, width, height float64) [4]float64 {
-	radiusX, _ := usedBorderRadiiXY(sty, width, height)
-
-	return radiusX
-}
-
-func usedBorderRadius(sty ResolvedStyle, width, height float64) float64 {
-	return uniformRadius(usedBorderRadii(sty, width, height))
 }
 
 func borderRadiusValues(sty ResolvedStyle, width, _ float64) [4]float64 {

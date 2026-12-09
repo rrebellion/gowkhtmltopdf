@@ -777,7 +777,6 @@ func shiftNearestOwnedChrome(res *Result, opIndex int, oldY, deltaY float64) {
 	}
 }
 
-//nolint:wsl // recursive ownership walk keeps path mutation adjacent
 func findBoxPathForOp(boxNode *box, opIndex int, path *[]*box) bool {
 	if boxNode == nil || opIndex < boxNode.opStart || opIndex > boxNode.opEnd {
 		return false

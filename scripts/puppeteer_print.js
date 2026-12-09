@@ -7,14 +7,15 @@
 // The puppeteer-core module lives in scripts/puppeteer/node_modules
 // (npm ci --prefix scripts/puppeteer). The Chrome binary defaults to
 // /usr/bin/google-chrome; override with PUPPETEER_EXECUTABLE_PATH.
+// Requires Node.js 22.12.0 or newer and a separately installed Chrome.
 //
 // The script intentionally prints nothing on success so timing captures
 // renderer work only.
 'use strict';
 
 const { resolve } = require('path');
-
-const puppeteer = require(resolve(__dirname, 'puppeteer', 'node_modules', 'puppeteer-core'));
+const { pathToFileURL } = require('node:url');
+const puppeteerPath = require.resolve(resolve(__dirname, 'puppeteer', 'node_modules', 'puppeteer-core'));
 
 async function main() {
   const [htmlPath, pdfPath] = process.argv.slice(2);
@@ -23,6 +24,7 @@ async function main() {
     process.exit(2);
   }
 
+  const puppeteer = await import(pathToFileURL(puppeteerPath).href);
   const executablePath = process.env.PUPPETEER_EXECUTABLE_PATH || '/usr/bin/google-chrome';
 
   const browser = await puppeteer.launch({

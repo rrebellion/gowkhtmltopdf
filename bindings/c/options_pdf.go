@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf"
+	"github.com/rrebellion/gowkhtmltopdf"
 )
 
 // pdfOptions mirrors GwkPdfOptions with Go-native types. Zero values select

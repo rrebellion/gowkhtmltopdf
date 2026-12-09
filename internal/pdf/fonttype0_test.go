@@ -225,6 +225,7 @@ func TestFontEmbedErrorPropagates(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // The test checks mixed-script fallback selection and encoded output.
 func TestType0MixedLatinFallback(t *testing.T) {
 	t.Parallel()
 
@@ -251,12 +252,12 @@ func TestType0MixedLatinFallback(t *testing.T) {
 	cur.EndText()
 
 	out := string(writePDF(t, dVal))
-	if strings.Contains(out, "/FL_u") {
-		t.Fatal("Latin fallback must not grow a Type0 sibling FL_u")
+	if strings.Contains(out, "/U_FL") {
+		t.Fatal("Latin fallback must not grow a Type0 sibling U_FL")
 	}
 
-	if !strings.Contains(out, "/F0_u") {
-		t.Fatal("expected Type0 sibling F0_u for CJK run")
+	if !strings.Contains(out, "/U_F0") {
+		t.Fatal("expected Type0 sibling U_F0 for CJK run")
 	}
 
 	if !strings.Contains(out, "/FL ") {
@@ -269,6 +270,17 @@ func TestType0MixedLatinFallback(t *testing.T) {
 
 	if !strings.Contains(out, "<4E2D6587>") {
 		t.Fatal("expected Identity-H CIDs for 中文")
+	}
+
+	// CombinePDF 1.0.23 renames resources by replacing raw name substrings.
+	// Renaming /F0 must not accidentally rename the Unicode sibling /U_F0.
+	renamed := strings.ReplaceAll(out, "/F0", "/CombineF0")
+	if strings.Contains(renamed, "/CombineF0_u") {
+		t.Fatal("Unicode font resource was caught by simple-font rename")
+	}
+
+	if !strings.Contains(renamed, "/U_F0") {
+		t.Fatal("Unicode font resource name changed with simple-font rename")
 	}
 }
 
@@ -356,12 +368,12 @@ func TestType0MixedLatinFallbackPDF17(t *testing.T) {
 		t.Errorf("expected %%PDF-1.7 header")
 	}
 
-	if strings.Contains(out, "/FL_u") {
-		t.Fatal("Latin fallback must not grow a Type0 sibling FL_u")
+	if strings.Contains(out, "/U_FL") {
+		t.Fatal("Latin fallback must not grow a Type0 sibling U_FL")
 	}
 
-	if !strings.Contains(out, "/F0_u") {
-		t.Fatal("expected Type0 sibling F0_u for CJK run")
+	if !strings.Contains(out, "/U_F0") {
+		t.Fatal("expected Type0 sibling U_F0 for CJK run")
 	}
 
 	if !strings.Contains(out, "/FL ") {
@@ -391,7 +403,7 @@ func TestCFFOTTORejection(t *testing.T) {
 }
 
 // TestType0MissingGlyphsDoNotEmptyCmap: non-Latin runes the face lacks must
-// not create an F0_u subset with an empty cmap (Write used to fail that way
+// not create a U_F0 subset with an empty cmap (Write used to fail that way
 // for fixture-61 katakana on Liberation).
 func TestType0MissingGlyphsDoNotEmptyCmap(t *testing.T) {
 	t.Parallel()
@@ -420,8 +432,8 @@ func TestType0MissingGlyphsDoNotEmptyCmap(t *testing.T) {
 	}
 
 	// No Type0 sibling when Liberation has no katakana glyphs.
-	if strings.Contains(pdfStr, "/F0_u") {
-		t.Fatal("Liberation must not grow F0_u for missing katakana glyphs")
+	if strings.Contains(pdfStr, "/U_F0") {
+		t.Fatal("Liberation must not grow U_F0 for missing katakana glyphs")
 	}
 
 	if !strings.Contains(pdfStr, "(super)") && !strings.Contains(pdfStr, "super") {

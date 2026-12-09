@@ -1660,18 +1660,13 @@ func pdfDate(t time.Time) string {
 }
 
 // encodeTextString encodes text as a PDF text string according to document version.
-// For PDF 1.4, it uses pdfString (Latin-1 / PDFDocEncoding fold).
-// For PDF 1.7, if text contains any characters outside Latin-1 (> U+00FF),
+// For PDF 1.4 and 1.7, if text contains any characters outside Latin-1 (> U+00FF),
 // it encodes text as UTF-16BE with a byte-order mark (BOM \xFE\xFF) formatted as a hex string <FEFF...>.
 // For PDF 2.0 (ISO 32000-2), if text contains any characters outside Latin-1,
 // it encodes text as a UTF-8 text string (BOM EF BB BF + UTF-8) as a hex string.
 func encodeTextString(text string, version PDFVersion) string {
 	if text == "" {
 		return "()"
-	}
-
-	if version < PDF17 {
-		return pdfString(text)
 	}
 
 	for _, rVal := range text {

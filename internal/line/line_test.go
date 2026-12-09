@@ -3,7 +3,7 @@ package line_test
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/line"
+	"github.com/rrebellion/gowkhtmltopdf/internal/line"
 )
 
 func TestSeverityOf(t *testing.T) {

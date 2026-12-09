@@ -7,6 +7,15 @@ stdlib `ctypes`; there is no subprocess and no compiled Python extension.
 Requires Python 3.8+. Linux is the first-supported platform; macOS and
 Windows builds follow the wheel matrix.
 
+## Install this fork
+
+Download a matching wheel and `SHA256SUMS` from
+[rrebellion/gowkhtmltopdf releases](https://github.com/rrebellion/gowkhtmltopdf/releases).
+Verify the wheel's SHA256, then install the downloaded `.whl` with
+`python -m pip install ./<wheel-filename>.whl`.
+This fork does not publish to PyPI; a plain package-name install selects
+the upstream package instead.
+
 ## Document style
 
 Mirrors the Go `Document` API:

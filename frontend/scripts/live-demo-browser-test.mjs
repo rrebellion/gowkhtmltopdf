@@ -3,10 +3,11 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
 const require = createRequire(import.meta.url)
-const puppeteer = require(join('..', '..', 'scripts', 'puppeteer', 'node_modules', 'puppeteer-core'))
+const puppeteer = await import(pathToFileURL(require.resolve(join('..', '..', 'scripts', 'puppeteer', 'node_modules', 'puppeteer-core'))).href)
 const frontendDir = join(import.meta.dirname, '..')
 const viteCLI = join(frontendDir, 'node_modules', 'vite', 'bin', 'vite.js')
 const port = 4173

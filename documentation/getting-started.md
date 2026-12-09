@@ -7,7 +7,7 @@ Related: [CLI reference](cli.md) · [Library API](library-api.md) ·
 
 ## Requirements
 
-- Go **1.26+** (the module pins `toolchain go1.26.4`)
+- Go **1.26.4** for canonical builds and tests (selected by `go.mod` and Make targets)
 - The first build may download the two allowlisted direct modules in
   [`go.mod`](../go.mod) (`go-text/typesetting`, `tdewolff/canvas`) and their
   transitive graph. After that, builds can run offline from the module cache.
@@ -17,15 +17,15 @@ Related: [CLI reference](cli.md) · [Library API](library-api.md) ·
 
 ## Install with Go
 
-Pin the tagged release (Go 1.26+). Binaries land on `GOBIN` or
+After the `v0.3.0` tag is published, pin it (Go 1.26+). Binaries land on `GOBIN` or
 `$(go env GOPATH)/bin`:
 
 ```sh
-go install github.com/chinmay-sawant/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.2.6
-go install github.com/chinmay-sawant/gowkhtmltopdf/cmd/gowkhtmltoimage@v0.2.6
+go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.0
+go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltoimage@v0.3.0
 gowkhtmltopdf --version
 # Name: gowkhtmltopdf
-# Version: 0.2.6
+# Version: 0.3.0
 ```
 
 ## Install prebuilt binaries
@@ -33,7 +33,7 @@ gowkhtmltopdf --version
 Tagged releases publish static `gowkhtmltopdf` and `gowkhtmltoimage` builds for
 Linux, Windows, and macOS (amd64 and arm64) as GitHub Release assets, with a
 `SHA256SUMS` file. Download from the project's
-[Releases](https://github.com/chinmay-sawant/gowkhtmltopdf/releases) page.
+[Releases](https://github.com/rrebellion/gowkhtmltopdf/releases) page.
 
 Assets are produced only when a `v*` tag is pushed (see
 [CONTRIBUTING.md](../CONTRIBUTING.md#cutting-a-release-multi-platform-binaries));
@@ -48,9 +48,9 @@ ordinary CI on pull requests does not upload platform archives.
 make build
 
 # equivalent, explicit:
-CGO_ENABLED=0 go build -ldflags "-X github.com/chinmay-sawant/gowkhtmltopdf/internal/cli.Version=$(cat VERSION)" \
+CGO_ENABLED=0 go build -ldflags "-X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=$(cat VERSION)" \
   -o bin/gowkhtmltopdf ./cmd/gowkhtmltopdf
-CGO_ENABLED=0 go build -ldflags "-X github.com/chinmay-sawant/gowkhtmltopdf/internal/cli.Version=$(cat VERSION)" \
+CGO_ENABLED=0 go build -ldflags "-X github.com/rrebellion/gowkhtmltopdf/internal/cli.Version=$(cat VERSION)" \
   -o bin/gowkhtmltoimage ./cmd/gowkhtmltoimage
 ```
 
@@ -64,10 +64,10 @@ Check the stamp:
 ```sh
 ./bin/gowkhtmltopdf --version
 # Name: gowkhtmltopdf
-# Version: 0.2.6
+# Version: 0.3.0
 ```
 
-`VERSION` (currently `0.2.6`) is the project release. The library constant
+`VERSION` (currently `0.3.0`) is the project release. The library constant
 `LibraryVersion` (`0.12.7-dev`) is a **wkhtmltopdf settings-surface**
 compatibility id, not the release number. See [library-api.md](library-api.md#versioning).
 
@@ -185,12 +185,12 @@ not from the HTML `<title>` (`<title>` feeds `[doctitle]` only).
 
 ## Library
 
-Module path is `github.com/chinmay-sawant/gowkhtmltopdf`. The public types
+Module path is `github.com/rrebellion/gowkhtmltopdf`. The public types
 are `Document` and `ImageDocument` (shipped in 0.2.4, current at `VERSION`
-0.2.6).
+0.3.0).
 
 > **Python user?** The same engine runs in-process from Python through an
-> opt-in shared library (`pip install gowkhtmltopdf`). Install steps,
+> opt-in shared library (install this fork's wheel from GitHub Releases). Install steps,
 > quickstart snippets, the security rules, and the ABI promise are in
 > [python.md](python.md).
 

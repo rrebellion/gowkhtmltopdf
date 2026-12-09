@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
 func TestCollectInlineRunUsesContiguousChildren(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf/assets"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf/assets"
 )
 
 // TestDefaultFaceDataCopiedOnce pins the cold-font ownership contract: each

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
 )
 
 // TestRasterDimensionBudgetErrorIsActionable checks the enriched dimension

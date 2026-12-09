@@ -20,7 +20,7 @@ import (
 	"os"
 	"strconv"
 
-	gowkhtmltopdf "github.com/chinmay-sawant/gowkhtmltopdf"
+	gowkhtmltopdf "github.com/rrebellion/gowkhtmltopdf"
 )
 
 const pdfArgumentCount = 2

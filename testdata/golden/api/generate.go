@@ -26,7 +26,7 @@ import (
 	"runtime"
 	"strings"
 
-	gowkhtmltopdf "github.com/chinmay-sawant/gowkhtmltopdf"
+	gowkhtmltopdf "github.com/rrebellion/gowkhtmltopdf"
 )
 
 const (

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/line"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/line"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // Registry indexes discoverable TTF faces by CSS family name (lowercased).

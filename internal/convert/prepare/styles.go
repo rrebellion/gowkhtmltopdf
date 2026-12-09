@@ -8,12 +8,12 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/fonts"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/line"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/fonts"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/line"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const (
@@ -417,7 +417,6 @@ func resolvedRef(base, ref string) string {
 	return baseURL.ResolveReference(parsed).String()
 }
 
-//nolint:wsl,nlreturn // collector accumulation flow
 func (collector *sheetCollector) add(sheet *css.Stylesheet) {
 	if sheet == nil {
 		return
@@ -426,20 +425,23 @@ func (collector *sheetCollector) add(sheet *css.Stylesheet) {
 	collector.rules += len(sheet.Rules)
 	if collector.rules > maxStylesheetRules {
 		collector.err = fmt.Errorf("%w: got %d, limit %d", errStylesheetLimit, collector.rules, maxStylesheetRules)
+
 		return
 	}
 	collector.sheets = append(collector.sheets, sheet)
 }
 
-//nolint:wsl,nlreturn // warning routing flow
 func (collector *sheetCollector) warn(format string, args ...any) {
 	if collector.log == nil {
 		return
 	}
+
 	if collector.opts.ObjectIndex > 0 {
 		line.Emit(collector.log, line.Warn, "object %d: "+format, append([]any{collector.opts.ObjectIndex}, args...)...)
+
 		return
 	}
+
 	line.Emit(collector.log, line.Warn, format, args...)
 }
 
@@ -479,6 +481,10 @@ func mergeFontFaces(ctx context.Context, resources load.ResourceContext, registr
 			if ctx != nil && ctx.Err() != nil {
 				return registry
 			}
+			// Keep the Grtsk compatibility alias on the bundled Liberation faces.
+			if strings.EqualFold(strings.TrimSpace(face.Family), "Grtsk Peta") {
+				continue
+			}
 			registry = mergeFontFace(ctx, resources, registry, face, idx, log)
 		}
 	}
@@ -491,6 +497,9 @@ func mergeFontFace(ctx context.Context, resources load.ResourceContext, registry
 		font, ok := fetchFontFace(ctx, resources, uri, idx, log)
 		if !ok {
 			continue
+		}
+		if face.WeightSet {
+			font.SetCSSWeight(face.Weight)
 		}
 		if face.Family != "" {
 			font.PostScriptName = strings.ReplaceAll(face.Family, " ", "")
@@ -510,9 +519,9 @@ func mergeFontFace(ctx context.Context, resources load.ResourceContext, registry
 func fetchFontFace(ctx context.Context, resources load.ResourceContext, uri string, idx int, log io.Writer) (*pdf.Font, bool) {
 	lower := strings.ToLower(uri)
 	isData := strings.HasPrefix(lower, "data:")
-	if !isData && (strings.HasSuffix(lower, ".woff2") || strings.HasSuffix(lower, ".eot")) {
+	if !isData && strings.HasSuffix(lower, ".eot") {
 		line.Emit(log, line.Warn,
-			"object %d: @font-face src %q skipped (WOFF2/EOT unsupported; WOFF1/TTF/OTF only)", idx, uri)
+			"object %d: @font-face src %q skipped (EOT unsupported)", idx, uri)
 		return nil, false
 	}
 

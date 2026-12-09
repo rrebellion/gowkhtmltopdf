@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const REPO = 'chinmay-sawant/gowkhtmltopdf'
+const REPO = 'rrebellion/gowkhtmltopdf'
 const REPO_URL = `https://github.com/${REPO}`
 const CACHE_KEY = 'gowk-gh-stars'
 const CACHE_TTL_MS = 2 * 60 * 1000

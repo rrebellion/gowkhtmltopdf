@@ -111,10 +111,12 @@ type PageRule struct {
 }
 
 // FontFace is one @font-face rule (local src subset).
-// Family and Src are consumed by convert.MergeFontFaces; weight/style are ignored.
+// Family, Src, and an explicitly declared weight are consumed by font loading.
 type FontFace struct {
-	Family string
-	Src    string // raw src value (may contain url(...) or local(...))
+	Family    string
+	Src       string // raw src value (may contain url(...) or local(...))
+	Weight    int
+	WeightSet bool
 }
 
 // Rule is one rule set: selectors plus a declaration block.
@@ -580,10 +582,37 @@ func parseFontFace(block string) FontFace {
 			}
 		case "src":
 			fontFace.Src = data.Value
+		case "font-weight":
+			if weight, ok := ParseFontWeight(data.Value); ok {
+				fontFace.Weight = weight
+				fontFace.WeightSet = true
+			}
 		}
 	}
 
 	return fontFace
+}
+
+// ParseFontWeight parses a single @font-face weight descriptor.
+func ParseFontWeight(value string) (int, bool) {
+	const (
+		fontWeightNormal = 400
+		fontWeightBold   = 700
+	)
+
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "normal":
+		return fontWeightNormal, true
+	case "bold":
+		return fontWeightBold, true
+	}
+
+	weight, ok := ParseNumber(value)
+	if !ok || weight != float64(int(weight)) || weight < 1 || weight > 1000 {
+		return 0, false
+	}
+
+	return int(weight), true
 }
 
 // FontFaceURLs extracts url(...) references from an @font-face src value.
@@ -704,6 +733,8 @@ func parseNestedAtRule(
 	str *Stylesheet, block, media string, contQ *ContainerQuery, orderPtr *int, depth int,
 ) (string, []Rule, error) {
 	switch {
+	case hasFoldPrefix(block, "@page"):
+		return parseNestedPageRule(str, block, media, contQ, orderPtr)
 	case hasFoldPrefix(block, "@container"):
 		return parseNestedContainerRule(str, block, media, orderPtr, depth)
 	case hasFoldPrefix(block, "@supports"):
@@ -718,6 +749,71 @@ func parseNestedAtRule(
 
 		return rest, nil, nil
 	}
+}
+
+// parseNestedPageRule preserves page descriptors inside conditional rule lists.
+// A footer in this WebKit extension starts at the end of the body containing
+// block. top:100% expresses that anchor and outranks a footer's inline bottom:0.
+//
+//nolint:cyclop // Parses and preserves the nested @page rule and WebKit footer extension.
+func parseNestedPageRule(
+	str *Stylesheet, block, media string, contQ *ContainerQuery, orderPtr *int,
+) (string, []Rule, error) {
+	open := strings.IndexByte(block, '{')
+	if open < 0 {
+		return "", nil, errUnbalanced
+	}
+
+	pageBlock, rest, err := takeBlock(block, open)
+	if err != nil {
+		return "", nil, err
+	}
+
+	prelude := strings.TrimSpace(block[len("@page"):open])
+	sel := parsePageSelector(prelude)
+
+	if strings.TrimSpace(prelude) != "" && sel == "" {
+		return rest, nil, nil
+	}
+
+	boxes, declarations := parsePageBlock(pageBlock, sel == "")
+	margin, size := pageDescriptors(declarations)
+	str.Pages = append(str.Pages, PageRule{
+		Sel: sel, Margin: margin, Size: size, Boxes: boxes,
+	})
+
+	if sel == "" {
+		str.Page = applyPageDescriptors(str.Page, margin, size)
+	}
+
+	if contQ != nil || !MediaMatches(media, "print", 0, 0) {
+		return rest, nil, nil
+	}
+
+	footerAt := strings.Index(strings.ToLower(pageBlock), "footer")
+	if footerAt < 0 {
+		return rest, nil, nil
+	}
+	footerTail := pageBlock[footerAt+len("footer"):]
+	braceRel := strings.IndexByte(footerTail, '{')
+
+	if braceRel < 0 || strings.TrimSpace(footerTail[:braceRel]) != "" {
+		return rest, nil, nil
+	}
+
+	footerBlock, _, err := takeBlock(pageBlock, footerAt+len("footer")+braceRel)
+	if err != nil {
+		return "", nil, err
+	}
+
+	rule, ok := parseOneRule("footer", footerBlock, media, nil, orderPtr)
+	if !ok {
+		return rest, nil, nil
+	}
+	footerAnchor := Declaration{Prop: "top", Value: "100%", Important: false}
+	rule.Decls = append(rule.Decls, footerAnchor)
+
+	return rest, []Rule{rule}, nil
 }
 
 // parseNestedContainerRule handles @container inside @media/@container. The

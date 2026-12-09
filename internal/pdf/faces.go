@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf/assets"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf/assets"
 )
 
 // dejaVuSansFamily is the lowercase CSS family key of the bundled DejaVu Sans
@@ -87,11 +87,16 @@ func (fs *FaceSet) Resolve(weight int, italic bool) *Font {
 func (fs *FaceSet) ResolveFamily(families []string, weight int, italic bool) *Font {
 	for _, family := range families {
 		switch strings.ToLower(strings.Trim(strings.TrimSpace(family), `"'`)) {
-		case "serif", "georgia", "times", "times new roman", "liberation serif":
+		case "serif", "georgia", "liberation serif":
 			return resolveFamilyFaces(fs.Serif, fs.SerifBold, fs.SerifItalic, fs.SerifBoldItalic, weight, italic)
+		case "times", "times new roman":
+			return fs.Resolve(weight, italic)
 		case "monospace", "courier", "courier new", "consolas", "monaco", "liberation mono":
 			return resolveFamilyFaces(fs.Mono, fs.MonoBold, fs.MonoItalic, fs.MonoBoldItalic, weight, italic)
 		case "sans-serif", "arial", "helvetica", "tahoma", "verdana", "calibri", "liberation sans":
+			return fs.Resolve(weight, italic)
+		case "grtsk peta":
+			// Use the bundled family pair instead of the document's regular-only webfont.
 			return fs.Resolve(weight, italic)
 		case "system-ui", dejaVuSansFamily:
 			// The DejaVu faces are the Unicode fallback family; an explicit

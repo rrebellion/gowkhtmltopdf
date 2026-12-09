@@ -2,13 +2,18 @@ package gowkhtmltopdf_test
 
 import (
 	"bytes"
+	"runtime"
 	"testing"
+	"time"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
 const (
-	perf3OutputBytesPin = 1420537
+	// Measured with the canonical go.mod toolchain (Go 1.26.4). Go 1.27
+	// changes DEFLATE output; exact compressed sizes are not portable across
+	// Go versions. Run through make test or set GOTOOLCHAIN explicitly.
+	perf3OutputBytesPin = 1595398
 	perf3PageCountPin   = 500
 )
 
@@ -16,10 +21,13 @@ const (
 // report on the generic library path. Document.WritePDF builds convert.NewPDFRequest
 // (document.go). HTML is the same report fixture the public benchmark uses
 // (libraryBenchmarkReportHTML).
+// The byte count pins the current pipeline. Check pages and text first so
+// a stale size pin cannot hide missing report contents.
 func TestPerf3OutputBytesPin(t *testing.T) {
 	t.Parallel()
 
 	document := libraryBenchmarkPDFDocument(perf3PageCountPin)
+	document.Now = func() time.Time { return time.Unix(0, 0).UTC() }
 
 	var output bytes.Buffer
 	if err := document.WritePDF(t.Context(), &output); err != nil {
@@ -29,10 +37,6 @@ func TestPerf3OutputBytesPin(t *testing.T) {
 	pdfBytes := output.Bytes()
 	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) {
 		t.Fatal("output is missing the %PDF- header")
-	}
-
-	if got := len(pdfBytes); got != perf3OutputBytesPin {
-		t.Fatalf("output-bytes = %d, want %d", got, perf3OutputBytesPin)
 	}
 
 	doc, err := pdf.ParseSemantic(pdfBytes)
@@ -46,5 +50,10 @@ func TestPerf3OutputBytesPin(t *testing.T) {
 
 	if err := validateLibraryPDFOutput(pdfBytes, perf3PageCountPin); err != nil {
 		t.Fatalf("ordered text needles: %v", err)
+	}
+
+	if got := len(pdfBytes); got != perf3OutputBytesPin {
+		t.Fatalf("output-bytes = %d, want %d (toolchain %s; pages/text passed; use make test)",
+			got, perf3OutputBytesPin, runtime.Version())
 	}
 }

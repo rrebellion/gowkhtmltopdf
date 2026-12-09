@@ -448,12 +448,13 @@ func TestParseVoidElements(t *testing.T) {
 
 		return
 	}
-	// text a, br, text x, img, input, hr - br/img/input/hr must not consume the following content
-	if len(para.Children) != 6 {
-		t.Fatalf("<p> has %d children, want 6:\n%s", len(para.Children), treeString(para))
+	// Inline void elements stay inside p; hr closes it without consuming text.
+	if len(para.Children) != 5 {
+		t.Fatalf("<p> has %d children, want 5:\n%s", len(para.Children), treeString(para))
 	}
 
-	assertChildren(t, para, "br", "img", "input", "hr")
+	assertChildren(t, para, "br", "img", "input")
+	assertChildren(t, root, "p", "hr", "p")
 
 	if got := para.TextContent(); got != "ax" {
 		t.Errorf("TextContent = %q, want %q", got, "ax")

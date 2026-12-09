@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/pdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // goldenFixtures is the golden corpus: every fixture converts through
@@ -266,13 +266,13 @@ var fixturePageBounds = map[string]fixtureBounds{ //nolint:gochecknoglobals // i
 		minPages: 5, maxPages: 5,
 	},
 	"fixture-09-multi-section-doc.html": {
-		minPages: 2, maxPages: 0,
+		minPages: 1, maxPages: 2,
 	},
 	"fixture-10-table-colspan.html": {
 		minPages: 1, maxPages: 1,
 	},
 	"fixture-11-long-text-wrap.html": {
-		minPages: 3, maxPages: 0,
+		minPages: 2, maxPages: 3,
 	},
 	"fixture-12-lists.html": {
 		minPages: 1, maxPages: 1,
@@ -335,7 +335,7 @@ var fixturePageBounds = map[string]fixtureBounds{ //nolint:gochecknoglobals // i
 		minPages: 2, maxPages: 0,
 	},
 	"fixture-31-sticky-top.html": {
-		minPages: 2, maxPages: 0,
+		minPages: 1, maxPages: 2,
 	},
 	"fixture-32-flex-grid-full.html": {
 		minPages: 1, maxPages: 1,
@@ -419,11 +419,9 @@ var fixturePageBounds = map[string]fixtureBounds{ //nolint:gochecknoglobals // i
 		minPages: 1, maxPages: 12, needles: []string{"Architecture"},
 	},
 	"fixture-56-architecture-diagram.html": {
-		// gap and logical margin/padding now apply, but dom-foot orphans are
-		// excluded so the footer stays with its section. ARC-37 includes the
-		// real bottom border of auto-height flex containers (border-box), so
-		// the section 07 tail spills one widow page; count is 21.
-		minPages: 21, maxPages: 21,
+		// The default minimum print shrink (zoom 0.8) fits the diagram
+		// into 14 pages; the old 21-page pin used unshrunk CSS lengths.
+		minPages: 14, maxPages: 14,
 	},
 	"fixture-57-vanguard-telemetry-audit.html": {
 		minPages: 9, maxPages: 9,
@@ -434,11 +432,11 @@ var fixturePageBounds = map[string]fixtureBounds{ //nolint:gochecknoglobals // i
 		needles: []string{"UNSUPPORTED-WORKLIST-AUDIT", "VANGUARD-CSS-UNSUPPORTED-SAFE"},
 	},
 	"fixture-59-apex-digital-landing.html": {
-		minPages: 7, maxPages: 9, images: true,
+		minPages: 6, maxPages: 9, images: true,
 		needles: []string{"Core Solutions", "Recent Work", "Transparent Pricing"},
 	},
 	"fixture-60-implemented-props-a.html": {
-		minPages: 7, maxPages: 9, images: true,
+		minPages: 6, maxPages: 9, images: true,
 		needles: []string{"IMPLEMENTED-PROPS-A"},
 	},
 	"fixture-61-implemented-props-b.html": {
@@ -450,7 +448,7 @@ var fixturePageBounds = map[string]fixtureBounds{ //nolint:gochecknoglobals // i
 		needles: []string{"IMPLEMENTED-PROPS-C"},
 	},
 	"fixture-63-page-level-demos.html": {
-		minPages: 6, maxPages: 8,
+		minPages: 5, maxPages: 8,
 		needles: []string{"FIXTURE-63-PAGE-LEVEL"},
 	},
 	"fixture-64-next-72-props.html": {
@@ -740,7 +738,7 @@ func TestConvertPDF17GoldenNeedles(t *testing.T) {
 
 	// Producer is the convert-assigned producer string; the version claim
 	// lives in the XMP packet (asserted below).
-	if !strings.Contains(str17, "/Producer (github.com/chinmay-sawant/gowkhtmltopdf)") {
+	if !strings.Contains(str17, "/Producer (github.com/rrebellion/gowkhtmltopdf)") {
 		t.Errorf("PDF 1.7 Info dict missing the convert-assigned /Producer")
 	}
 
@@ -790,7 +788,7 @@ func TestConvertPDF17GoldenNeedles(t *testing.T) {
 	}
 
 	// Producer is the convert-assigned producer string (version lives in XMP).
-	if !strings.Contains(str14, "/Producer (github.com/chinmay-sawant/gowkhtmltopdf)") {
+	if !strings.Contains(str14, "/Producer (github.com/rrebellion/gowkhtmltopdf)") {
 		t.Errorf("Default PDF 1.4 Info dict missing the convert-assigned /Producer")
 	}
 }
@@ -891,7 +889,7 @@ func TestConvertPDF20GoldenNeedles(t *testing.T) {
 
 	// Producer is the convert-assigned producer string; the version claim
 	// lives in the XMP packet.
-	if !strings.Contains(str20, "/Producer (github.com/chinmay-sawant/gowkhtmltopdf)") {
+	if !strings.Contains(str20, "/Producer (github.com/rrebellion/gowkhtmltopdf)") {
 		t.Errorf("PDF 2.0 Info dict missing the convert-assigned /Producer")
 	}
 

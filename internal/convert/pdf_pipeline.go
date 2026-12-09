@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert/render"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/line"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/outline"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert/render"
+	"github.com/rrebellion/gowkhtmltopdf/internal/line"
+	"github.com/rrebellion/gowkhtmltopdf/internal/outline"
 )
 
 // pdfPipeline adapts the PDF-specific private state to render.Pipeline. The
@@ -208,7 +208,7 @@ func (p *pdfPipeline) assembleDocument(ctx context.Context) error {
 
 	if run.req.Global.Title != "" {
 		run.doc.SetInfo("Title", run.req.Global.Title)
-	} else if run.doc.Policy().IsPDFUA1() || run.doc.Policy().IsPDFUA2() {
+	} else {
 		for _, b := range run.bodies {
 			if b.doctitle != "" {
 				run.doc.SetInfo("Title", b.doctitle)
@@ -218,7 +218,7 @@ func (p *pdfPipeline) assembleDocument(ctx context.Context) error {
 		}
 	}
 
-	run.doc.SetInfo("Producer", "github.com/chinmay-sawant/gowkhtmltopdf")
+	run.doc.SetInfo("Producer", "github.com/rrebellion/gowkhtmltopdf")
 	run.doc.SetCompression(run.req.Global.UseCompression)
 	run.doc.SetGrayscale(run.req.Global.Grayscale)
 	run.doc.SetCreationTime(run.req.now())

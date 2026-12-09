@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/convert"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/load"
+	"github.com/rrebellion/gowkhtmltopdf"
+	"github.com/rrebellion/gowkhtmltopdf/internal/convert"
+	"github.com/rrebellion/gowkhtmltopdf/internal/load"
 )
 
 // classifyError maps an engine failure onto the ABI status table documented

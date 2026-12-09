@@ -5,9 +5,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/css"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/layout"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/settings"
+	"github.com/rrebellion/gowkhtmltopdf/internal/css"
+	"github.com/rrebellion/gowkhtmltopdf/internal/layout"
+	"github.com/rrebellion/gowkhtmltopdf/internal/settings"
 )
 
 // applyCSSPageMargins applies @page margin shorthand and size to the PDF
@@ -160,11 +160,13 @@ func applyPageSize(geom hfGeom, rawSize string) hfGeom {
 	switch len(parts) {
 	case 1:
 		if w, h, err := settings.ParsePageSize(parts[0]); err == nil && w > 0 && h > 0 {
+			geom.printerGrid = false
 			geom.pageW = w
 			geom.pageH = h
 		}
 	case 2:
 		if w, h, err := settings.ParsePageSize(parts[0]); err == nil && w > 0 && h > 0 {
+			geom.printerGrid = false
 			if strings.EqualFold(parts[1], "landscape") {
 				geom.pageW = h
 				geom.pageH = w
@@ -179,6 +181,7 @@ func applyPageSize(geom hfGeom, rawSize string) hfGeom {
 				pt1, okPt1 := css.LengthToPt(v1, u1, 12)
 				pt2, okPt2 := css.LengthToPt(v2, u2, 12)
 				if okPt1 && okPt2 && pt1 > 0 && pt2 > 0 {
+					geom.printerGrid = false
 					geom.pageW = pt1
 					geom.pageH = pt2
 				}
@@ -236,6 +239,7 @@ func tryApplyPageMargin(geom hfGeom, rawMargin string) (hfGeom, bool) {
 		top, right, left, bottom = vals[0], vals[1], vals[2], vals[3]
 	}
 
+	geom.printerGrid = false
 	geom.marginTop = top
 	geom.marginRight = right
 	geom.marginBottom = bottom
@@ -245,11 +249,11 @@ func tryApplyPageMargin(geom hfGeom, rawMargin string) (hfGeom, bool) {
 }
 
 // measuredWidth returns the effective content width of a layout result: the
-// reported Result.Width, raised to the widest visual op extent when the
-// report only mirrors the viewport (layout currently sets Result.Width to
-// Options.Width - see internal/layout/layout.go - so over-wide fixed-width
-// boxes show up only as op extents). Text and link ops never force a page
-// wider, so they are ignored; rects and images are what push content out.
+// reported Result.Width, raised to the widest in-flow visual op extent when
+// the report only mirrors the viewport (layout currently sets Result.Width
+// to Options.Width - see internal/layout/layout.go). Fixed artwork may extend
+// beyond the printable area without widening document flow. Text and link ops
+// also do not force a page wider.
 func measuredWidth(res *layout.Result) float64 {
 	if width, ok := measuredWidthFast(res); ok {
 		return width
@@ -257,10 +261,14 @@ func measuredWidth(res *layout.Result) float64 {
 
 	width := res.Width
 
-	for _, op := range res.Ops {
-		switch op.Kind {
+	for _, paintOp := range res.Ops {
+		if paintOp.Fixed {
+			continue
+		}
+
+		switch paintOp.Kind {
 		case layout.OpFillRect, layout.OpStrokeRect, layout.OpImage:
-			if ext := op.X + op.W; ext > width {
+			if ext := paintOp.X + paintOp.W; ext > width {
 				width = ext
 			}
 		case layout.OpLine, layout.OpGridRun, layout.OpText, layout.OpLinkURI, layout.OpBullet, layout.OpUnknown,

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/html"
-	"github.com/chinmay-sawant/gowkhtmltopdf/internal/svg"
+	"github.com/rrebellion/gowkhtmltopdf/internal/html"
+	"github.com/rrebellion/gowkhtmltopdf/internal/svg"
 )
 
 // Repeated CSS keywords and layout magnitudes (goconst/mnd).
@@ -285,16 +285,19 @@ func (e *engine) flowChildren(
 		cbHeight = 0
 	}
 
-	e.flushDeferredFlowChildren(parent, deferred, cbHeight, absCBW, absCBX, absOriginY)
+	e.deferOutOfFlowChildren(parent, deferred, cbHeight, absCBW, absCBX, absOriginY)
 
-	// A final child margin is inside a parent that has bottom padding or a
-	// bottom border, or that establishes a BFC: an inline-block, flow-root,
-	// overflow-hidden box, float, or cell does not let the margin collapse
-	// out. Without this, the margin disappears from the parent's used height,
-	// making padded cards and diagram boxes shorter than HTML.
+	// Keep the final child margin inside a formatting-context boundary or a
+	// box whose bottom padding, border, or height prevents collapse. For
+	// auto-height wrappers, layoutBlockChild carries it to the next sibling.
 	// A size-contained box is sized as empty, so that trailing margin does
 	// not apply either.
-	if !sizeContained && (sty.PaddingBottom > 0 || sty.BorderBottom.Width > 0 || establishesBFC(sty)) {
+	var parentNode *html.Node
+	if parent != nil {
+		parentNode = parent.node
+	}
+
+	if !sizeContained && !e.childBottomMarginCanCollapse(parentNode, sty) {
 		curY += prevBottom
 	}
 
@@ -379,13 +382,17 @@ func (e *engine) flushDeferredFlowChildren(
 	parent *box, deferred []*html.Node, cbHeight, absCBW, absCBX, absOriginY float64,
 ) {
 	for _, target := range deferred {
-		if e.absCBHeights == nil {
-			e.absCBHeights = make(map[*html.Node]float64, len(deferred))
+		if e.absCBData == nil {
+			e.absCBData = make(map[*html.Node]deferredAbsCBData, len(deferred))
 		}
 
-		e.absCBHeights[target] = cbHeight
+		data := e.absCBData[target]
+		if data.height <= 0 {
+			data.height = cbHeight
+		}
+		e.absCBData[target] = data
 		ab := e.build(target, absCBW, absCBX, absOriginY)
-		delete(e.absCBHeights, target)
+		delete(e.absCBData, target)
 
 		if ab != nil && parent != nil {
 			parent.children = append(parent.children, ab)
@@ -396,6 +403,8 @@ func (e *engine) flushDeferredFlowChildren(
 // flowOneChild advances one flow child (inline run, block, float or
 // out-of-flow deferral), returning the updated cy, prevBottom, loop index and
 // deferred list (extracted from flowChildren to keep each piece focused).
+//
+//nolint:cyclop // Child flow combines float, inline, block, and deferred-position cases.
 func (e *engine) flowOneChild(
 	parent *box, children []*html.Node, idx int, sty ResolvedStyle,
 	contentW, contentX, posY, curY, prevBottom float64, floats *floatState, deferred []*html.Node,
@@ -421,7 +430,14 @@ func (e *engine) flowOneChild(
 		}
 
 		curY = floats.clearFloats(childStyle.Clear, posY, curY)
-		attachFlowBox(parent, e.placeFloat(node, childStyle, floats, contentW, contentX, posY, curY), e)
+		floatY := curY
+
+		if idx > 0 && e.isInlineChild(children[idx-1]) {
+			lineHeight := e.lineHeightOf(&sty) * e.scale
+			floatY = max(0, curY-lineHeight)
+		}
+
+		attachFlowBox(parent, e.placeFloat(node, childStyle, floats, contentW, contentX, posY, floatY), e)
 
 		prevBottom = 0
 		idx++
@@ -435,9 +451,10 @@ func (e *engine) flowOneChild(
 		isFirst := idx == firstBlockIdx && firstBlockIdx != -1
 		isLast := idx == lastBlockIdx && lastBlockIdx != -1
 
+		collapseListStart := isFirstListItem(parent, children, idx, e)
 		curY, prevBottom, cblock = e.layoutBlockChild(
-			node, floats, contentW, contentX, posY, curY, prevBottom,
-			parentTrim, isFirst, isLast,
+			parent, node, floats, contentW, contentX, posY, curY, prevBottom,
+			parentTrim, isFirst, isLast, collapseListStart,
 		)
 		attachFlowBox(parent, cblock, e)
 
@@ -447,6 +464,31 @@ func (e *engine) flowOneChild(
 	}
 
 	return curY, prevBottom, idx, deferred
+}
+
+// isFirstListItem reports a list's first in-flow item when its block-start
+// margin can collapse through the list container.
+//
+//nolint:cyclop // List marker detection checks prior siblings and their computed display state.
+func isFirstListItem(parent *box, children []*html.Node, idx int, engine *engine) bool {
+	if parent == nil || parent.node == nil ||
+		(parent.node.Name != "ul" && parent.node.Name != "ol") ||
+		idx < 0 || idx >= len(children) || children[idx].Name != "li" {
+		return false
+	}
+
+	for _, sibling := range children[:idx] {
+		style := engine.stylePtr(sibling)
+		if sibling.Type == html.CommentNode || isSkippableFlowNode(sibling, style) {
+			continue
+		}
+
+		return false
+	}
+	parentStyle := engine.stylePtr(parent.node)
+
+	return parentStyle != nil && parentStyle.PaddingTop == 0 &&
+		parentStyle.BorderTop.Width == 0 && !establishesBFC(*parentStyle)
 }
 
 // layoutInlineRun lays out one maximal inline run, returning the advanced cy
@@ -614,9 +656,11 @@ func (e *engine) stampContainmentClip(boxNode *box, sty ResolvedStyle) {
 // parentTrim/isFirst/isLast implement margin-trim lite for horizontal-tb:
 // block-start => top of first, block-end => bottom of last,
 // inline-start => left of first, inline-end => right of last.
+//
+//nolint:cyclop // Block child layout applies margins, trim, breaks, and collapse rules together.
 func (e *engine) layoutBlockChild(
-	node *html.Node, floats *floatState, contentW, contentX, posY, curY, prevBottom float64,
-	parentTrim string, isFirst, isLast bool,
+	parent *box, node *html.Node, floats *floatState, contentW, contentX, posY, curY, prevBottom float64,
+	parentTrim string, isFirst, isLast, collapseListStart bool,
 ) (float64, float64, *box) {
 	// margin-trim lite: override child margins at container edges.
 	if trim := e.marginTrimOverride(node, parentTrim, isFirst, isLast); trim != nil {
@@ -633,7 +677,14 @@ func (e *engine) layoutBlockChild(
 	}
 
 	curY = floats.clearFloats(clearVal, posY, curY)
-	curY += collapseMargins(prevBottom, e.scalePt(cstate.MarginTop))
+	marginTop := e.scalePt(cstate.MarginTop)
+
+	if collapseListStart && parent != nil && parent.style != nil {
+		parentMarginTop := e.scalePt(parent.style.MarginTop)
+		marginTop = max(0, marginTop-parentMarginTop)
+	}
+	beforeMargins := curY
+	curY += e.initialPrintMargin(node, cstate, posY+curY, collapseMargins(prevBottom, marginTop))
 	// CSS2.1 §9.5: line boxes next to floats are shortened, not the
 	// block box — so normal paragraphs get full content width and
 	// re-query exclusion per line (wiki "Leading roles" reclaim).
@@ -668,7 +719,20 @@ func (e *engine) layoutBlockChild(
 		return curY, 0, nil
 	}
 
-	return curY + cblock.height, e.scalePt(cstate.MarginBottom), cblock
+	marginBottom := e.collapsedBlockBottomMargin(node, cstate)
+	if isLast && marginTrimTrimsBlockEnd(parentTrim) {
+		marginBottom = 0
+	}
+
+	if cblock.height == 0 && prevBottom >= 0 && e.emptyBlockMarginsCollapse(node, cstate) {
+		// An empty block does not separate adjoining margins. Keep the
+		// combined margin pending instead of advancing once for each side.
+		marginBottom = collapseMargins(collapseMargins(prevBottom, marginTop), marginBottom)
+
+		return beforeMargins, marginBottom, cblock
+	}
+
+	return curY + cblock.height, marginBottom, cblock
 }
 
 // marginTrimOverride returns the margin-trimmed style override for a block
@@ -713,11 +777,13 @@ func applyMarginTrimSides(cpy *ResolvedStyle, parentTrim string, isFirst, isLast
 
 	if isFirst && marginTrimTrimsInlineStart(parentTrim) {
 		cpy.MarginLeft = 0
+		cpy.MarginLeftExpr = ""
 		trimmed = true
 	}
 
 	if isLast && marginTrimTrimsInlineEnd(parentTrim) {
 		cpy.MarginRight = 0
+		cpy.MarginRightExpr = ""
 		trimmed = true
 	}
 
@@ -1107,7 +1173,9 @@ func (e *engine) placeFloat( //nolint:cyclop,funlen
 	oldMax := e.imgMaxW
 	e.setFloatImgMaxW(cstate, refW, avail)
 
-	fbox := e.build(node, avail, fixX, fromY)
+	margT := e.scalePt(cstate.MarginTop)
+	margB := e.scalePt(cstate.MarginBottom)
+	fbox := e.build(node, avail, fixX, fromY+margT)
 	e.imgMaxW = oldMax
 
 	if fbox == nil {
@@ -1122,8 +1190,8 @@ func (e *engine) placeFloat( //nolint:cyclop,funlen
 	if !pinRef && cstate.Float == floatLeft && floats.hasLeft && fbox.x+fbox.w > contentX+contentW {
 		// Overflowed the pack attempt — stack below.
 		fromY = maxY(floats.leftBottom, flowY)
-		dx, dy := contentX-fbox.x, fromY-fbox.y
-		fbox.x, fbox.y = contentX, fromY
+		dx, dy := contentX-fbox.x, fromY+margT-fbox.y
+		fbox.x, fbox.y = contentX, fromY+margT
 		e.shiftBoxOps(fbox, dx, dy)
 	}
 
@@ -1146,8 +1214,13 @@ func (e *engine) placeFloat( //nolint:cyclop,funlen
 	// float-offset lite: block-axis nudge before recording exclusion.
 	nudgeFloatOffset(e, fbox, cstate)
 
-	shape := buildShapeExclusion(cstate, fbox, margL, margR, e.scale)
-	floats.place(cstate.Float, fbox, margL, margR, shape)
+	// Packing, clear, and BFC height use the margin box. Keep the real
+	// border box unchanged so backgrounds and child paint stay inside it.
+	marginBox := *fbox
+	marginBox.y -= margT
+	marginBox.height += margT + margB
+	shape := buildShapeExclusion(cstate, &marginBox, margL, margR, e.scale)
+	floats.place(cstate.Float, &marginBox, margL, margR, shape)
 
 	return fbox
 }
@@ -1285,6 +1358,8 @@ func (e *engine) shiftBoxOps(boxNode *box, deltaX, deltaY float64) {
 		return
 	}
 
+	e.shiftDeferredAbsPosition(boxNode, deltaX, deltaY)
+
 	if boxNode.opEnd >= boxNode.opStart {
 		for k := boxNode.opStart; k <= boxNode.opEnd && k < len(e.ops); k++ {
 			shiftOpX(&e.ops[k], deltaX)
@@ -1308,6 +1383,14 @@ func shiftBoxGeometry(boxNode *box, deltaX, deltaY float64) {
 
 	boxNode.x += deltaX
 	boxNode.y += deltaY
+
+	if boxNode.firstBaseline > 0 {
+		boxNode.firstBaseline += deltaY
+	}
+
+	if boxNode.lastBaseline > 0 {
+		boxNode.lastBaseline += deltaY
+	}
 
 	for _, child := range boxNode.children {
 		shiftBoxGeometry(child, deltaX, deltaY)
