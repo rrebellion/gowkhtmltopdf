@@ -540,22 +540,28 @@ func TestWhiteSpacePre(t *testing.T) {
 func TestWhitespaceOnlyRunBetweenBlockAndInlineDoesNotAddLine(t *testing.T) {
 	t.Parallel()
 
-	s := sheet(t, `.credentials { display: inline-block; font-size: 7.2pt }`)
+	stylesheet := sheet(t, `.credentials { display: inline-block; font-size: 7.2pt }`)
 	res := layoutHTML(t, `<html><body><table><tr><td><div class="credentials">
 <div>date</div>
 <span>token</span>
-</div></td></tr></table></body></html>`, s)
+</div></td></tr></table></body></html>`, stylesheet)
 	texts := opsOfKind(res, OpText)
 
 	if len(texts) != 2 {
 		t.Fatalf("text ops = %+v, want date and token", texts)
 	}
 
-	compact := layoutHTML(t, `<html><body><table><tr><td><div class="credentials"><div>date</div><span>token</span></div></td></tr></table></body></html>`, s)
+	compact := layoutHTML(t,
+		`<html><body><table><tr><td><div class="credentials"><div>date</div>`+
+			`<span>token</span></div></td></tr></table></body></html>`,
+		stylesheet,
+	)
 	compactTexts := opsOfKind(compact, OpText)
+
 	if len(compactTexts) != 2 {
 		t.Fatalf("compact text ops = %+v, want date and token", compactTexts)
 	}
+
 	if !near(texts[1].Y-texts[0].Y, compactTexts[1].Y-compactTexts[0].Y) {
 		t.Fatalf("pretty-print whitespace changed baseline gap: got %.3f, compact %.3f",
 			texts[1].Y-texts[0].Y, compactTexts[1].Y-compactTexts[0].Y)

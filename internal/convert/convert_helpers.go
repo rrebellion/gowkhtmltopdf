@@ -261,13 +261,14 @@ func measuredWidth(res *layout.Result) float64 {
 
 	width := res.Width
 
-	for _, op := range res.Ops {
-		if op.Fixed {
+	for _, paintOp := range res.Ops {
+		if paintOp.Fixed {
 			continue
 		}
-		switch op.Kind {
+
+		switch paintOp.Kind {
 		case layout.OpFillRect, layout.OpStrokeRect, layout.OpImage:
-			if ext := op.X + op.W; ext > width {
+			if ext := paintOp.X + paintOp.W; ext > width {
 				width = ext
 			}
 		case layout.OpLine, layout.OpGridRun, layout.OpText, layout.OpLinkURI, layout.OpBullet, layout.OpUnknown,

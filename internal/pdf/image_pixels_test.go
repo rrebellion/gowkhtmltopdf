@@ -14,16 +14,24 @@ const (
 
 // renderImagePixelsReference independently converts to straight-alpha NRGBA.
 // PDF stores that RGB separately from its alpha mask.
-func renderImagePixelsReference(img image.Image, bounds image.Rectangle, grayscale bool) ([]byte, bool) {
+func renderImagePixelsReference(t *testing.T, img image.Image, bounds image.Rectangle, grayscale bool) ([]byte, bool) {
+	t.Helper()
+
 	width, height := bounds.Dx(), bounds.Dy()
 	rgba := make([]byte, width*height*rgbChannels)
 	hasAlpha := false
 
-	for yy := range height {
-		for xx := range width {
-			pixel := color.NRGBAModel.Convert(img.At(bounds.Min.X+xx, bounds.Min.Y+yy)).(color.NRGBA)
+	for pixelY := range height {
+		for pixelX := range width {
+			pixel, ok := color.NRGBAModel.Convert(
+				img.At(bounds.Min.X+pixelX, bounds.Min.Y+pixelY),
+			).(color.NRGBA)
+			if !ok {
+				t.Fatal("NRGBA conversion returned an unexpected color type")
+			}
+
 			red, green, blue := pixel.R, pixel.G, pixel.B
-			off := (yy*width + xx) * rgbChannels
+			off := (pixelY*width + pixelX) * rgbChannels
 
 			if grayscale {
 				v := byte(lumaR*float64(red) + lumaG*float64(green) + lumaB*float64(blue))
@@ -120,7 +128,7 @@ func TestRenderImagePixelsConcreteAccessorsBitExact(t *testing.T) {
 
 			for _, grayscale := range []bool{false, true} {
 				got, gotAlpha := renderImagePixels(testCase.img, bounds, grayscale)
-				want, wantAlpha := renderImagePixelsReference(testCase.img, bounds, grayscale)
+				want, wantAlpha := renderImagePixelsReference(t, testCase.img, bounds, grayscale)
 
 				if gotAlpha != wantAlpha {
 					t.Fatalf("grayscale=%v: hasAlpha = %v, want %v", grayscale, gotAlpha, wantAlpha)
@@ -156,7 +164,7 @@ func TestRenderImagePixelsSubImageBounds(t *testing.T) {
 	bounds := sub.Bounds()
 
 	got, gotAlpha := renderImagePixels(sub, bounds, false)
-	want, wantAlpha := renderImagePixelsReference(sub, bounds, false)
+	want, wantAlpha := renderImagePixelsReference(t, sub, bounds, false)
 
 	if gotAlpha != wantAlpha {
 		t.Fatalf("hasAlpha = %v, want %v", gotAlpha, wantAlpha)
@@ -180,14 +188,17 @@ func TestRenderImagePixelsDoesNotApplyAlphaTwice(t *testing.T) {
 		img.SetNRGBA(i, 0, color.NRGBA{R: 47, G: 103, B: 187, A: alpha})
 	}
 	pixels, hasAlpha := renderImagePixels(img, img.Bounds(), false)
+
 	if !hasAlpha {
 		t.Fatal("alpha mask was lost")
 	}
+
 	for i := range 4 {
 		if !bytes.Equal(pixels[i*3:i*3+3], []byte{47, 103, 187}) {
 			t.Fatalf("pixel %d RGB=%v, want straight #2f67bb independent of alpha", i, pixels[i*3:i*3+3])
 		}
 	}
+
 	if got := renderAlphaMask(img, img.Bounds()); !bytes.Equal(got, []byte{32, 64, 128, 255}) {
 		t.Fatalf("mask=%v", got)
 	}

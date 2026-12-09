@@ -11,7 +11,7 @@ import (
 func TestTableBottomMarginSurvivesNestedWrappers(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name       string
 		wrapperCSS string
 		mainCSS    string
@@ -27,12 +27,15 @@ func TestTableBottomMarginSurvivesNestedWrappers(t *testing.T) {
 		{name: "flex-item-without-min-height", mainCSS: "min-height: 0", wantDelta: 24},
 		{name: "body-zoom", bodyZoom: "zoom: 1.27", wantDelta: 24 * 1.27},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			footerY := func(margin float64) float64 {
 				t.Helper()
 				root, err := html.Parse(`<html><body><div class="page"><main><div><article>
 					<table><tr><td>Entry</td></tr></table>
 					</article></div></main><footer>Footer</footer></div></body></html>`)
+
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -43,19 +46,22 @@ func TestTableBottomMarginSurvivesNestedWrappers(t *testing.T) {
 					article { %s; }
 					table { border-collapse: collapse; margin-bottom: %gpt; }
 					td { padding: 0; }
-				`, tc.bodyZoom, tc.mainCSS, tc.wrapperCSS, margin))
+				`, testCase.bodyZoom, testCase.mainCSS, testCase.wrapperCSS, margin))
+
 				if err != nil {
 					t.Fatal(err)
 				}
 				result, err := Layout(root, Options{
 					Width: 400, Height: 800, Zoom: 0.8, Sheets: []*css.Stylesheet{sheet},
 				})
+
 				if err != nil {
 					t.Fatal(err)
 				}
+
 				return textOp(t, result, "Footer").Y
 			}
-			if got, want := footerY(24)-footerY(0), tc.wantDelta*0.8; !near(got, want) {
+			if got, want := footerY(24)-footerY(0), testCase.wantDelta*0.8; !near(got, want) {
 				t.Errorf("footer shift = %.3fpt, want %.3fpt", got, want)
 			}
 		})

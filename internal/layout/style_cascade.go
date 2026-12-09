@@ -490,6 +490,7 @@ func inheritProps(dst *ResolvedStyle, parent *ResolvedStyle, raw map[string]stri
 	if _, declared := raw["fill-opacity"]; !declared {
 		dst.FillOpacity = parent.FillOpacity
 	}
+
 	if _, declared := raw["stroke-opacity"]; !declared {
 		dst.StrokeOpacity = parent.StrokeOpacity
 	}
@@ -634,7 +635,7 @@ type cascadeWin struct {
 // the style memo key.
 //
 //nolint:cyclop // hot path; three fixed cascade tiers read clearer than one loop
-func cascadeRaw( //nolint:funlen // cascade tiers are deliberately visible in one hot-path function
+func cascadeRaw( //nolint:funlen,gocognit // cascade tiers are deliberately visible in one hot-path function
 	ctx *styleContext, node *html.Node, hits []ruleHit,
 ) map[string]string {
 	var wins map[string]cascadeWin
@@ -659,6 +660,7 @@ func cascadeRaw( //nolint:funlen // cascade tiers are deliberately visible in on
 	if node.Name == "tr" && node.Parent != nil && node.Parent.Name == "table" {
 		applyCascadeWin(wins, "vertical-align", "middle", 0, 0, 0, -1, 0, false)
 	}
+
 	if isNestedList(node) {
 		applyCascadeWin(wins, "margin-top", "0", 0, 0, 0, -1, 0, false)
 		applyCascadeWin(wins, "margin-bottom", "0", 0, 0, 0, -1, 0, false)
@@ -670,11 +672,13 @@ func cascadeRaw( //nolint:funlen // cascade tiers are deliberately visible in on
 	if align := htmlAlignHint(node); align != "" {
 		applyCascadeWin(wins, "text-align", align, 0, 0, 0, 0, 0, false)
 	}
+
 	for _, prop := range []string{"width", "height"} {
 		if value := htmlTableDimensionHint(node, prop); value != "" {
 			applyCascadeWin(wins, prop, value, 0, 0, 0, 0, 0, false)
 		}
 	}
+
 	if isSVGElement(node) {
 		for _, prop := range svgPresentationProperties {
 			if value := node.Attribute(prop); value != "" {
@@ -755,6 +759,8 @@ func isNestedList(node *html.Node) bool {
 
 // htmlTableDimensionHint maps legacy table dimensions to low-priority CSS.
 // Bare HTML lengths are pixels; percentages retain their containing-block basis.
+//
+//nolint:cyclop // HTML width and height hints have distinct attribute and validity rules.
 func htmlTableDimensionHint(node *html.Node, prop string) string {
 	switch node.Name {
 	case "table", "td", "th":
@@ -772,6 +778,7 @@ func htmlTableDimensionHint(node *html.Node, prop string) string {
 
 	value := strings.TrimSpace(node.Attribute(prop))
 	number := strings.TrimSuffix(value, "%")
+
 	if number == "" {
 		return ""
 	}
@@ -1019,12 +1026,15 @@ func expandFontDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 	// longhand cannot incorrectly survive a later font declaration.
 	out := make([]logicalPropDecl, 0, len(parts))
 	hasLineHeight := false
+
 	for _, part := range parts {
 		if strings.Contains(part, "/") {
 			hasLineHeight = true
+
 			break
 		}
 	}
+
 	if !hasLineHeight {
 		out = append(out, logicalPropDecl{prop: "line-height", val: "normal"})
 	}

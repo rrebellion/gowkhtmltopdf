@@ -17,7 +17,17 @@ func TestOutputFixture38FloatInsideTD(t *testing.T) {
 	assertOpsTextRun(t, committed, 1, "Float-inside-td quality sample", 28.346, 804.567, 11.2, "LiberationSans-Bold", blue)
 	assertOpsTextRun(t, committed, 1, "FLOAT-TABLE-CLEARS-BELOW", 329.366, 794.17, 8, "LiberationSans-Bold", blue)
 	assertOpsTextRun(t, committed, 1, "FLOAT-INSIDE-TD-CLEAR", 194.162, 729.988, 8, "LiberationSans-Bold", blue)
-	assertOpsTextRun(t, committed, 1, "vertical-align:top so row packing stays report-friendly.", 319.34, 753.532, 8, "LiberationSans-Regular", dark)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"vertical-align:top so row packing stays report-friendly.",
+		319.34,
+		753.532,
+		8,
+		"LiberationSans-Regular",
+		dark,
+	)
 
 	assertFixtureOpsShape(t, committed, 1, 20, 7, 2, 0, [4]float64{0, 0, 595, 842})
 }

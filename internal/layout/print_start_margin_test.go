@@ -12,6 +12,8 @@ func TestInitialPrintMarginPreservesPadding(t *testing.T) {
 
 	for _, zoom := range []float64{0.8, 1, 1.27} {
 		t.Run(fmt.Sprint(zoom), func(t *testing.T) {
+			t.Parallel()
+
 			styles := sheet(t, `body { padding-top:0.5rem }
 				h1 { font:18px sans-serif; font-weight:bold }
 				h2 { font:16px sans-serif; margin-top:2rem }`)
@@ -19,23 +21,28 @@ func TestInitialPrintMarginPreservesPadding(t *testing.T) {
 				Width: testViewport, Height: 800, Media: "print", Zoom: zoom,
 				Sheets: []*css.Stylesheet{styles},
 			})
+
 			if err != nil {
 				t.Fatal(err)
 			}
 
 			body := findBox(t, res, "body")
 			title := findBox(t, res, "h1")
+
 			if !near(body.y, 0) || !near(body.x, 6*zoom) {
 				t.Errorf("body origin = (%.3f, %.3f), want (%.3f, 0)", body.x, body.y, 6*zoom)
 			}
 			wantTitleY := (6 + 13.5*0.67) * zoom
+
 			if !near(title.y, wantTitleY) {
 				t.Errorf("title top = %.3f, want %.3f including padding and its margin", title.y, wantTitleY)
 			}
 			client := findBox(t, res, "h2")
+
 			if !near(client.y-title.y-title.height, 24*zoom) {
 				t.Error("later heading lost its authored margin")
 			}
+
 			if !near(body.style.MarginTop, 6) || !near(body.style.PaddingTop, 6) {
 				t.Error("print placement mutated the shared body style")
 			}
@@ -46,7 +53,7 @@ func TestInitialPrintMarginPreservesPadding(t *testing.T) {
 func TestInitialPrintMarginBoundaries(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, media, css, source, tag string
 		height, wantY                 float64
 	}{
@@ -62,16 +69,19 @@ func TestInitialPrintMarginBoundaries(t *testing.T) {
 			td { padding:0 } p { margin:9pt 0 0; line-height:12pt }`,
 			`<body><table><tr><td><p>Cell</p></td></tr></table></body>`, "p", 800, 9},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			res, err := Layout(mustParse(t, tc.source), Options{
-				Width: testViewport, Height: tc.height, Media: tc.media,
-				Sheets: []*css.Stylesheet{sheet(t, tc.css)},
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			res, err := Layout(mustParse(t, testCase.source), Options{
+				Width: testViewport, Height: testCase.height, Media: testCase.media,
+				Sheets: []*css.Stylesheet{sheet(t, testCase.css)},
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := findBox(t, res, tc.tag).y; !near(got, tc.wantY) {
-				t.Errorf("top = %.3f, want %.3f", got, tc.wantY)
+
+			if got := findBox(t, res, testCase.tag).y; !near(got, testCase.wantY) {
+				t.Errorf("top = %.3f, want %.3f", got, testCase.wantY)
 			}
 		})
 	}

@@ -16,7 +16,7 @@ func legacyFlexTable(node *html.Node, style ResolvedStyle) bool {
 		}
 
 		switch child.Name {
-		case "thead", "tbody", "tfoot", "tr":
+		case htmlThead, htmlTbody, htmlTfoot, "tr":
 			return true
 		}
 	}
@@ -36,7 +36,7 @@ func legacyFlexTablePart(node *html.Node, style *ResolvedStyle, name string) boo
 	}
 
 	for parent := node.Parent; parent != nil; parent = parent.Parent {
-		if parent.Name == "table" {
+		if parent.Name == displayTable {
 			return true
 		}
 	}

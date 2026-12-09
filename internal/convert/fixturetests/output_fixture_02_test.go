@@ -28,7 +28,17 @@ func TestOutputFixture02TableHeavyInvoice(t *testing.T) {
 	stripeFill := [3]float64{244.0 / 255, 246.0 / 255, 248.0 / 255}
 	borderGray := [3]float64{153.0 / 255, 153.0 / 255, 153.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Order 2024-0055 - Consolidated Line Items", 33.3, 804.844, 10.8, "LiberationSans-Bold", ink)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Order 2024-0055 - Consolidated Line Items",
+		33.3,
+		804.844,
+		10.8,
+		"LiberationSans-Bold",
+		ink,
+	)
 	assertOpsTextRun(t, committed, 1, "Hex nut M10 (zinc)", 79.952, 648.865, 7.2, "LiberationSans-Regular", ink)
 	assertOpsTextRun(t, committed, 1, "Payment terms", 33.3, 526.083, 8.8, "LiberationSans-Bold", headingBlue)
 

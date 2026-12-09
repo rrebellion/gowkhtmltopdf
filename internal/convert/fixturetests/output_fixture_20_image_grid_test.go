@@ -26,7 +26,17 @@ func TestOutputFixture20ImageGrid(t *testing.T) {
 	paletteBlue := [3]float64{15.0 / 255, 58.0 / 255, 95.0 / 255}
 	captionColor := [3]float64{85.0 / 255, 85.0 / 255, 85.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Product color palette - swatch grid", 28.346, 803.926, 12, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Product color palette - swatch grid",
+		28.346,
+		803.926,
+		12,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 1, "Approved palette", 266.602, 785.052, 7.6, "LiberationSans-Bold", paletteBlue)
 	assertOpsTextRun(t, committed, 1,
 		"Every swatch above is a data: URI PNG decoded by the loader; "+

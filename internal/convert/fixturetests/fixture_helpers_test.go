@@ -98,6 +98,7 @@ func requestForFixture(t *testing.T, file string) *convert.Request {
 	testFonts := filepath.Join("..", "..", "..", "testdata", "fonts")
 	global.FontPaths = []string{testFonts}
 	systemDroid := "/usr/share/fonts/truetype/droid"
+
 	if _, err := os.Stat(systemDroid); err == nil {
 		global.FontPaths = append([]string{systemDroid}, global.FontPaths...)
 	}

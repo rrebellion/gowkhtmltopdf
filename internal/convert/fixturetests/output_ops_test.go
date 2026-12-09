@@ -222,6 +222,8 @@ func opsBoxClose(want, got [4]float64) bool {
 
 // assertOpsTextRun pins one authored text feature measured with
 // scripts/inspect_pdf_ops.py. page is 1-based.
+//
+//nolint:cyclop // Keep text, position, size, font and color checks together for useful failures.
 func assertOpsTextRun(
 	t *testing.T, ops *pdf.PageOps, page int, text string, xPos, yPos, size float64, font string, color [3]float64,
 ) {
@@ -257,14 +259,18 @@ func assertOpsTextRun(
 	// Keep the full phrase assertion, but do not pin a single span's metrics
 	// when there is no single span for the phrase.
 	var pageText strings.Builder
+
 	for _, run := range ops.Texts {
 		if run.Page == page-1 {
 			pageText.WriteString(run.Text)
 			pageText.WriteByte(' ')
 		}
 	}
-	if strings.Contains(strings.Join(strings.Fields(pageText.String()), " "),
-		strings.Join(strings.Fields(text), " ")) {
+
+	pageTextValue := strings.Join(strings.Fields(pageText.String()), " ")
+	normalizedText := strings.Join(strings.Fields(text), " ")
+
+	if strings.Contains(pageTextValue, normalizedText) {
 		return
 	}
 

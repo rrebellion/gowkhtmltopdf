@@ -17,7 +17,19 @@ func TestOutputFixture36HFNestedFlex(t *testing.T) {
 	assertOpsTextRun(t, committed, 1, "Nested HTML header/footer", 28.5, 786.741, 12.8, "LiberationSans-Bold", blue)
 	assertOpsTextRun(t, committed, 1, "Nested HF flex header", 36.5, 825.787, 9, "LiberationSans-Regular", blue)
 	assertOpsTextRun(t, committed, 1, "Target section", 28.5, 729.129, 10.4, "LiberationSans-Bold", body)
-	assertOpsTextRun(t, committed, 1, "Nested HF footer ", 240.678, 9.588, 8, "LiberationSans-Regular", [3]float64{85.0 / 255, 85.0 / 255, 85.0 / 255})
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Nested HF footer ",
+		240.678,
+		9.588,
+		8,
+		"LiberationSans-Regular",
+		[3]float64{85.0 / 255,
+			85.0 / 255,
+			85.0 / 255},
+	)
 	assertOpsImageBox(t, committed, 1, 36.5, 833, 30, 9)
 
 	assertFixtureOpsShape(t, committed, 1, 15, 2, 0, 1, [4]float64{0, 0, 595, 842})

@@ -20,7 +20,17 @@ func TestOutputFixture19MarginAndSizing(t *testing.T) {
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 	fixedFill := [3]float64{219.0 / 255, 231.0 / 255, 243.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Sizing & Box Model Specimen", 28.346, 803.926, 12, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Sizing & Box Model Specimen",
+		28.346,
+		803.926,
+		12,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsFillRect(t, committed, 1, 28.346, 748.344, 155.2, 47.2, fixedFill)
 	assertOpsStrokeSegment(t, committed, 1, 28.346, 571.144, 160.346, 571.144, headingBlue, 1.8)
 

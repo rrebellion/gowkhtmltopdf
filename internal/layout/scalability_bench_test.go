@@ -10,7 +10,6 @@ import (
 	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
-//nolint:wsl // fixture assembly groups source fragments for readability.
 func scalabilityFixture(tb testing.TB, count int) (*html.Node, *css.Stylesheet) {
 	tb.Helper()
 

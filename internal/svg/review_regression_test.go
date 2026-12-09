@@ -32,6 +32,7 @@ func TestRasterizeReportsPixelSizeForSupersampledPNG(t *testing.T) {
 	if got := img.Bounds().Size(); got.X != 160 || got.Y != 80 {
 		t.Fatalf("encoded pixel size = %v, want 160x80 supersampled pixels", got)
 	}
+
 	if got := img.Bounds().Size(); got.X != width || got.Y != height {
 		t.Fatalf("reported size %dx%d differs from encoded size %v", width, height, got)
 	}

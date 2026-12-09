@@ -19,9 +19,11 @@ func TestPaintUsesLayoutContentHeight(t *testing.T) {
 	res, err := Layout(mustParse(t, `<body><div class="mc"><p>alpha</p><p>beta</p></div></body>`), Options{
 		Width: 537.75, Height: contentH, Sheets: []*css.Stylesheet{styles},
 	})
+
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if !near(res.pageSnapHeight, contentH) {
 		t.Fatalf("column snap height = %g, want %g", res.pageSnapHeight, contentH)
 	}
@@ -33,6 +35,7 @@ func TestPaintUsesLayoutContentHeight(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("paint rejected the rounded layout height: %v", err)
 	}
+
 	if doc.PageCount() != 1 {
 		t.Fatalf("pages = %d, want 1", doc.PageCount())
 	}

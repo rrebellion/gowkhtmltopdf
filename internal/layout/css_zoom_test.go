@@ -25,11 +25,13 @@ func TestBodyCSSZoomScalesGlyphsAndLineSpacing(t *testing.T) {
 
 	plainStep := plainSecond.Y - plainFirst.Y
 	zoomedStep := zoomedSecond.Y - zoomedFirst.Y
+
 	if got, want := zoomedStep, plainStep*1.27; math.Abs(got-want) > 0.1 {
 		t.Fatalf("zoomed line step = %.2f, want %.2f (plain %.2f)", got, want, plainStep)
 	}
 }
 
+//nolint:cyclop // This regression checks resolution and repeated layout against one saved style.
 func TestBodyCSSZoomDoesNotMutateResolvedBlockDimensions(t *testing.T) {
 	t.Parallel()
 
@@ -38,6 +40,7 @@ func TestBodyCSSZoomDoesNotMutateResolvedBlockDimensions(t *testing.T) {
 		t.Fatal(err)
 	}
 	styles, err := css.Parse(`body { zoom: 1.27; } main { min-height: 100pt; }`)
+
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +58,7 @@ func TestBodyCSSZoomDoesNotMutateResolvedBlockDimensions(t *testing.T) {
 			main = node
 		}
 	})
+
 	if main == nil {
 		t.Fatal("main node missing")
 	}
@@ -62,24 +66,30 @@ func TestBodyCSSZoomDoesNotMutateResolvedBlockDimensions(t *testing.T) {
 	before := resolved[main]
 	beforeValue := *before
 	opts := Options{Width: 400, Height: 200, Zoom: 0.8, Sheets: []*css.Stylesheet{styles}}
+
 	if got, want := bodyLayoutZoom(root, resolved, opts.Zoom), 0.8*1.27; !near(got, want) {
 		t.Errorf("composed zoom = %.3f, want %.3f", got, want)
 	}
+
 	for range 2 {
 		result, err := ContextWithStyles(t.Context(), root, opts, resolved)
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if got, want := textOp(t, result, "Text").Size, beforeValue.FontSize*0.8*1.27; !near(got, want) {
 			t.Errorf("reused styles: font size = %.3f, want %.3f", got, want)
 		}
 	}
+
 	if resolved[main] != before || resolved[main].MinHeight != beforeValue.MinHeight {
 		t.Error("body zoom changed the resolved block dimensions")
 	}
+
 	if resolved[main].FontSize != beforeValue.FontSize {
 		t.Errorf("font-size changed from %.2fpt to %.2fpt", beforeValue.FontSize, resolved[main].FontSize)
 	}
+
 	if resolved[main].LineHeightScale != 1 {
 		t.Errorf("source style was mutated: line-height scale = %.2f", resolved[main].LineHeightScale)
 	}
@@ -91,6 +101,7 @@ func TestBodyCSSZoomScalesFooterToo(t *testing.T) {
 	const source = `<html><body><main><p>Main</p></main><footer><p>Footer</p><p>Next</p></footer></body></html>`
 	plain := bodyZoomLineLayout(t, source, "")
 	zoomed := bodyZoomLineLayout(t, source, "1.27")
+
 	for _, text := range []string{"Main", "Footer", "Next"} {
 		if got, want := textOp(t, zoomed, text).Size, textOp(t, plain, text).Size*1.27; !near(got, want) {
 			t.Errorf("%s font size = %.3f, want %.3f", text, got, want)
@@ -98,16 +109,20 @@ func TestBodyCSSZoomScalesFooterToo(t *testing.T) {
 	}
 	plainStep := textOp(t, plain, "Next").Y - textOp(t, plain, "Footer").Y
 	zoomedStep := textOp(t, zoomed, "Next").Y - textOp(t, zoomed, "Footer").Y
+
 	if !near(zoomedStep, plainStep*1.27) {
 		t.Errorf("footer line step = %.3f, want %.3f", zoomedStep, plainStep*1.27)
 	}
 }
 
+//nolint:gocognit,cyclop // The regression checks image and box operations across the zoom inputs.
 func TestBodyCSSZoomScalesBoxesAndImages(t *testing.T) {
 	t.Parallel()
 
 	for _, value := range []string{"127%", "50%"} {
 		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
 			root, err := html.Parse(`<html><body><div></div><img src="logo.png" width="80" height="40"></body></html>`)
 			if err != nil {
 				t.Fatal(err)
@@ -115,6 +130,7 @@ func TestBodyCSSZoomScalesBoxesAndImages(t *testing.T) {
 			sheet, err := css.Parse(`body { zoom: ` + value + `; margin: 0; }
 				div { width: 80px; height: 40px; background: red; }
 				img { display: block; }`)
+
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,31 +140,36 @@ func TestBodyCSSZoomScalesBoxesAndImages(t *testing.T) {
 				Sheets: []*css.Stylesheet{sheet},
 				Images: func(string) ([]byte, error) { return data, nil },
 			})
+
 			if err != nil {
 				t.Fatal(err)
 			}
 			scale := 1.27
+
 			if value == "50%" {
 				scale = 0.5
 			}
 			wantW, wantH := 80*0.75*0.8*scale, 40*0.75*0.8*scale
 			var foundBox, foundImage bool
-			for _, op := range result.Ops {
-				switch op.Kind {
+
+			for _, operation := range result.Ops {
+				switch operation.Kind {
 				case OpFillRect:
-					if op.R != 1 || op.G != 0 || op.B != 0 {
+					if operation.R != 1 || operation.G != 0 || operation.B != 0 {
 						continue
 					}
 					foundBox = true
 				case OpImage:
 					foundImage = true
-				default:
+				case OpUnknown, OpStrokeRect, OpLine, OpText, OpLinkURI, OpBullet, OpGridRun, OpKindNoop:
 					continue
 				}
-				if !near(op.W, wantW) || !near(op.H, wantH) {
-					t.Errorf("scaled box/image = %.3fx%.3f, want %.3fx%.3f", op.W, op.H, wantW, wantH)
+
+				if !near(operation.W, wantW) || !near(operation.H, wantH) {
+					t.Errorf("scaled box/image = %.3fx%.3f, want %.3fx%.3f", operation.W, operation.H, wantW, wantH)
 				}
 			}
+
 			if !foundBox || !foundImage {
 				t.Fatalf("missing paint operations: box=%v image=%v", foundBox, foundImage)
 			}
@@ -167,11 +188,13 @@ func TestBodyLayoutZoomComposesWithCallerZoom(t *testing.T) {
 	style := initialStyle()
 	style.Zoom = 1.27
 	styles := map[*html.Node]*ResolvedStyle{body: &style}
+
 	for _, caller := range []float64{0, 0.8, 1, 1.5} {
 		if got, want := bodyLayoutZoom(root, styles, caller), zoomScale(caller)*1.27; !near(got, want) {
 			t.Errorf("caller zoom %.2f: got %.3f, want %.3f", caller, got, want)
 		}
 	}
+
 	if got := bodyLayoutZoom(root, nil, 0.8); got != 0.8 {
 		t.Errorf("missing body style changed caller zoom to %.3f", got)
 	}
@@ -194,17 +217,19 @@ func TestCSSZoomValues(t *testing.T) {
 		{name: "invalid", value: "large"},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			style := initialStyle()
-			got := applyZoomProps(&style, "zoom", tt.value, 12, nil, nil, false)
-			if got != tt.ok {
-				t.Fatalf("applyZoomProps() = %v, want %v", got, tt.ok)
+			got := applyZoomProps(&style, "zoom", testCase.value, 12, nil, nil, false)
+
+			if got != testCase.ok {
+				t.Fatalf("applyZoomProps() = %v, want %v", got, testCase.ok)
 			}
-			if got && math.Abs(style.Zoom-tt.want) > 1e-9 {
-				t.Errorf("Zoom = %v, want %v", style.Zoom, tt.want)
+
+			if got && math.Abs(style.Zoom-testCase.want) > 1e-9 {
+				t.Errorf("Zoom = %v, want %v", style.Zoom, testCase.want)
 			}
 		})
 	}
@@ -218,16 +243,19 @@ func bodyZoomLineLayout(t *testing.T, source, zoom string) *Result {
 		t.Fatal(err)
 	}
 	cssText := `p { margin: 0; font-size: 12pt; }`
+
 	if zoom != "" {
 		cssText = `body { zoom: ` + zoom + `; } ` + cssText
 	}
 	styles, err := css.Parse(cssText)
+
 	if err != nil {
 		t.Fatal(err)
 	}
 	res, err := Layout(root, Options{
 		Width: 400, Height: 200, Zoom: 0.8, Sheets: []*css.Stylesheet{styles},
 	})
+
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,7 @@ import (
 func TestBlockHorizontalMarginUsesContainingWidth(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, declaration string
 		left, width       float64
 	}{
@@ -25,16 +25,20 @@ func TestBlockHorizontalMarginUsesContainingWidth(t *testing.T) {
 		{"reset", "margin-left:60%;margin:0", 0, 400},
 		{"auto-reset", "margin-left:60%;width:100pt;margin:0 auto", 150, 100},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			res := layoutHTML(t, `<div class="outer"><div class="inner">text</div></div>`,
-				sheet(t, `body{margin:0}.outer{width:400pt}.inner{`+tc.declaration+`}`))
+				sheet(t, `body{margin:0}.outer{width:400pt}.inner{`+testCase.declaration+`}`))
 			outer := findBoxByClass(t, res, "outer")
 			inner := findBoxByClass(t, res, "inner")
-			if got := inner.x - outer.x; math.Abs(got-tc.left) > 0.01 {
-				t.Errorf("left margin = %g, want %g", got, tc.left)
+
+			if got := inner.x - outer.x; math.Abs(got-testCase.left) > 0.01 {
+				t.Errorf("left margin = %g, want %g", got, testCase.left)
 			}
-			if math.Abs(inner.w-tc.width) > 0.01 {
-				t.Errorf("width = %g, want %g", inner.w, tc.width)
+
+			if math.Abs(inner.w-testCase.width) > 0.01 {
+				t.Errorf("width = %g, want %g", inner.w, testCase.width)
 			}
 		})
 	}
@@ -53,9 +57,11 @@ func TestBlockPercentageMarginsAtDifferentWidthsAndZoom(t *testing.T) {
 				t.Fatalf("%s: expected one child, got %d", class, len(parent.children))
 			}
 			child := parent.children[0]
+
 			if got, want := child.x-parent.x, parent.w*0.6; math.Abs(got-want) > 0.01 {
 				t.Errorf("zoom %g, %s: margin = %g, want %g", zoom, class, got, want)
 			}
+
 			if got, want := child.w, parent.w*0.4; math.Abs(got-want) > 0.01 {
 				t.Errorf("zoom %g, %s: width = %g, want %g", zoom, class, got, want)
 			}
@@ -77,21 +83,26 @@ p{margin:0;padding:0}
 `))
 	container := findBoxByClass(t, res, "container")
 	addressee := findBoxByClass(t, res, "addressee")
+
 	if math.Abs(addressee.w-container.w*0.4) > 0.01 {
 		t.Errorf("addressee width = %g, want %g", addressee.w, container.w*0.4)
 	}
 	var beforeY, afterY float64
-	for _, op := range res.Ops {
-		if op.Kind != OpText {
+
+	for _, operation := range res.Ops {
+		if operation.Kind != OpText {
 			continue
 		}
-		if strings.Contains(op.Text, "Консалтинговый") {
-			beforeY = op.Y
+
+		if strings.Contains(operation.Text, "Консалтинговый") {
+			beforeY = operation.Y
 		}
-		if strings.Contains(op.Text, "контролю") {
-			afterY = op.Y
+
+		if strings.Contains(operation.Text, "контролю") {
+			afterY = operation.Y
 		}
 	}
+
 	if beforeY == 0 || afterY <= beforeY {
 		t.Fatalf("expected контролю on a later line, got y=%g and %g", beforeY, afterY)
 	}

@@ -266,7 +266,8 @@ func (e *engine) inlineChromeApplies(node *html.Node) bool {
 	}
 
 	pStyle := e.stylePtr(parent)
-	if pStyle.Display != cssDisplayInline || pStyle.Position != "static" || isVerticalWritingMode(pStyle.WritingMode) {
+	if pStyle.Display != cssDisplayInline || pStyle.Position != positionStatic ||
+		isVerticalWritingMode(pStyle.WritingMode) {
 		return false
 	}
 
@@ -412,7 +413,7 @@ func (e *engine) emitPreservedWrap(line string, style *ResolvedStyle, out *[]inl
 
 // collectWrappedText flattens a normal white-space text node into word items.
 //
-//nolint:cyclop,funlen // hot path: word-scan with whitespace/nowrap edge cases
+//nolint:cyclop,funlen,gocognit // Text collection handles whitespace, wrapping, and inline formatting state.
 func (e *engine) collectWrappedText(node *html.Node, sty ResolvedStyle, out *[]inlineItem) {
 	// Whitespace-only nodes separate adjacent inline items, but do not create
 	// content at the start of a line or after an atomic/block item. Otherwise
@@ -421,6 +422,7 @@ func (e *engine) collectWrappedText(node *html.Node, sty ResolvedStyle, out *[]i
 		if !hasFollowingContentSibling(node) {
 			return
 		}
+
 		if node.Text != "" && len(*out) > 0 {
 			prev := (*out)[len(*out)-1]
 			if !prev.img && prev.blockBox == nil && !prev.forceBreak {
@@ -510,13 +512,16 @@ func hasFollowingContentSibling(node *html.Node) bool {
 	}
 	parent := node.Parent
 	found := false
+
 	for _, sibling := range parent.Children {
 		if !found {
 			found = sibling == node
+
 			continue
 		}
+
 		switch sibling.Type {
-		case html.CommentNode, html.DoctypeNode:
+		case html.NodeUnknown, html.CommentNode, html.DoctypeNode:
 			continue
 		case html.TextNode:
 			if hasNonHTMLSpace(sibling.Text) {
@@ -526,6 +531,7 @@ func hasFollowingContentSibling(node *html.Node) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -561,10 +567,13 @@ func (e *engine) preserveTrailingGap(node *html.Node, out *[]inlineItem) {
 }
 
 // collectInlineElement flattens one element node into inline items.
+//
+//nolint:cyclop // Dispatch keeps supported inline element types explicit.
 func (e *engine) collectInlineElement(node *html.Node, sty ResolvedStyle, out *[]inlineItem) {
 	if sty.Display == cssDisplayNone {
 		return
 	}
+
 	if sty.Position == positionAbsolute || sty.Position == positionFixed {
 		// Out-of-flow descendants are laid out by the positioned-child pass,
 		// not as inline items in the current line box.
@@ -740,6 +749,8 @@ func (e *engine) appendPseudoImage(
 // inlineBlockAvail returns the containing-block width used to lay out an
 // inline-block: specified width when present, otherwise shrink-to-fit capped
 // at a generous max so auto-width badges size to their content.
+//
+//nolint:cyclop // Inline-block width depends on sizing mode, containment, and intrinsic content.
 func (e *engine) inlineBlockAvail(nodeN *html.Node, sty ResolvedStyle, cbW float64) float64 {
 	if sty.WidthPercent >= 0 {
 		// Prefer the inline formatting-context width; fall back to viewport.
@@ -794,12 +805,15 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty ResolvedStyle, cbW float
 // and carries their width through inline-block wrappers. The generic text
 // walker sees legacy flex-styled table cells as block siblings and keeps only
 // the widest cell instead of summing the columns.
+//
+//nolint:cyclop,funlen // Table sizing walks nested wrappers and combines column constraints.
 func (e *engine) nestedTableIntrinsicWidth(node *html.Node, cbW float64) float64 {
 	if node == nil {
 		return 0
 	}
 
 	best := 0.0
+
 	for _, child := range node.Children {
 		if child.Type != html.ElementNode {
 			continue
@@ -815,6 +829,7 @@ func (e *engine) nestedTableIntrinsicWidth(node *html.Node, cbW float64) float64
 				continue
 			}
 			nested := e.nestedTableIntrinsicWidth(child, cbW)
+
 			if nested <= 0 {
 				continue
 			}
@@ -822,9 +837,11 @@ func (e *engine) nestedTableIntrinsicWidth(node *html.Node, cbW float64) float64
 				e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
 			width = clampBlockMinMax(e, style, cbW, width)
 			maxOuter := cbW - e.scalePt(style.MarginLeft) - e.scalePt(style.MarginRight)
+
 			if maxOuter > 0 && width > maxOuter {
 				width = maxOuter
 			}
+
 			if width > best {
 				best = width
 			}
@@ -836,6 +853,7 @@ func (e *engine) nestedTableIntrinsicWidth(node *html.Node, cbW float64) float64
 		if availW <= 0 {
 			availW = e.opts.Width
 		}
+
 		if availW <= 0 {
 			availW = 1e12
 		}
@@ -843,6 +861,7 @@ func (e *engine) nestedTableIntrinsicWidth(node *html.Node, cbW float64) float64
 		e.noEmit = true
 		table := e.buildTable(child, *style, availW, 0, 0)
 		e.noEmit = wasNoEmit
+
 		if table != nil {
 			width := table.w + e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
 			if width > best {
@@ -985,7 +1004,7 @@ func transformInlineText(text, transform string) string {
 	}
 }
 
-//nolint:wsl,varnamelen // small Unicode word-start transform helper
+//nolint:varnamelen // small Unicode word-start transform helper
 func capitalizeInlineText(text string) string {
 	var out strings.Builder
 	out.Grow(len(text))
@@ -1305,16 +1324,17 @@ func sameInlineStyle(acc, boxN *ResolvedStyle) bool {
 
 // lineHeightOf is the font-independent fallback. The engine resolves actual
 // faces through its method; without a face use the compatible sans 1em strut.
-func lineHeightOf(st *ResolvedStyle) float64 {
-	lineScale := st.LineHeightScale
+func lineHeightOf(style *ResolvedStyle) float64 {
+	lineScale := style.LineHeightScale
 	if lineScale <= 0 {
 		lineScale = 1
 	}
-	if st.LineHeight > 0 {
-		return st.LineHeight * lineScale
+
+	if style.LineHeight > 0 {
+		return style.LineHeight * lineScale
 	}
 
-	return st.FontSize * lineScale
+	return style.FontSize * lineScale
 }
 
 func borderPaint(side border) float64 {

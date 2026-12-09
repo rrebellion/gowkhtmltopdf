@@ -12,6 +12,7 @@ func (e *engine) prepareCollapsedCellVerticalBorders(table *box) {
 		if e.checkContext() {
 			return
 		}
+
 		if cell.kind != boxKindCell {
 			continue
 		}
@@ -24,11 +25,13 @@ func (e *engine) prepareCollapsedCellVerticalBorders(table *box) {
 func (e *engine) collapsedCellBoundaryWidth(table, cell *box, boundary int) float64 {
 	groupTop, hasGroupTop := e.tableRowGroupTopBorder(table, boundary)
 	width := 0.0
+
 	for col := cell.col; col < cell.col+cell.span; col++ {
 		side, _ := horizontalTableBorder(table, boundary, col)
 		if hasGroupTop {
 			side = resolveBorderConflict(groupTop, side)
 		}
+
 		if borderVisible(side) {
 			width = max(width, borderPaint(side))
 		}

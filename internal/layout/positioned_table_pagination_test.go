@@ -9,11 +9,12 @@ import (
 	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
+//nolint:cyclop,funlen // Keep all table header-group variants in one pagination contract.
 func TestPrintRepeatsOnlyTableHeaderGroups(t *testing.T) {
 	t.Parallel()
 
 	logo := `<svg width="30" height="10" viewBox="0 0 30 10"><rect width="30" height="10" fill="#2f67bb"/></svg>`
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, header, css string
 		repeat            bool
 	}{
@@ -21,55 +22,70 @@ func TestPrintRepeatsOnlyTableHeaderGroups(t *testing.T) {
 		{"thead-th", "<thead><tr><th>" + logo + "</th></tr></thead><tbody>", "", true},
 		{"thead-td", "<thead><tr><td>" + logo + "</td></tr></thead><tbody>", "", true},
 		{"thead-row-group", "<thead><tr><th>" + logo + "</th></tr></thead><tbody>", "thead{display:table-row-group}", false},
-		{"tbody-header-group", `<tbody class="header"><tr><th>` + logo + "</th></tr></tbody><tbody>", ".header{display:table-header-group}", true},
+		{"tbody-header-group",
+			`<tbody class="header"><tr><th>` + logo + "</th></tr></tbody><tbody>",
+			".header{display:table-header-group}", true},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			var body strings.Builder
 			body.WriteString("<html><body><table>")
-			body.WriteString(tc.header)
+			body.WriteString(testCase.header)
+
 			for i := range 40 {
 				fmt.Fprintf(&body, "<tr><td>row %d</td></tr>", i)
 			}
+
 			body.WriteString("</tbody></table></body></html>")
 			res, err := Layout(mustParse(t, body.String()), Options{
 				Width: 300, Height: 180, Media: "print",
 				Sheets: []*css.Stylesheet{sheet(t, `
 body{margin:0;font-size:10pt;line-height:12pt}
 table{width:200pt;border-spacing:0}
-td,th{padding:2pt}`+tc.css)},
+td,th{padding:2pt}`+testCase.css)},
 			})
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if images := opsOfKind(res, OpImage); len(images) != 1 {
 				t.Fatalf("before pagination: %d logos, want 1", len(images))
 			}
 			doc := pdf.NewDocument()
+
 			if err := Paint(doc, res, PaintOptions{PageWidth: 300, PageHeight: 180}); err != nil {
 				t.Fatal(err)
 			}
+
 			if doc.PageCount() < 2 {
 				t.Fatal("test did not cross a page boundary")
 			}
 			images := opsOfKind(res, OpImage)
-			if !tc.repeat && len(images) != 1 {
+
+			if !testCase.repeat && len(images) != 1 {
 				t.Fatalf("tbody header cell was cloned: %d logos, want 1", len(images))
 			}
-			if tc.repeat && len(images) < 2 {
+
+			if testCase.repeat && len(images) < 2 {
 				t.Fatalf("table-header-group did not repeat: %d logos", len(images))
 			}
 		})
 	}
 }
 
+//nolint:cyclop // Keep the frame geometry and pagination checks on the same captured layout.
 func TestPositionedRoundedFrameContainsPaginatedTable(t *testing.T) {
 	t.Parallel()
 
 	var source strings.Builder
 	source.WriteString(`<html><body><main></main><div class="stamp"><div class="frame"><table><tbody>`)
+
 	for i := range 16 {
 		fmt.Fprintf(&source, "<tr><td>row %d<br>second line</td></tr>", i)
 	}
+
 	source.WriteString("</tbody></table></div></div></body></html>")
 	res, err := Layout(mustParse(t, source.String()), Options{
 		Width: 300, Height: 200, Media: "print", Zoom: 0.8,
@@ -82,31 +98,38 @@ main{height:120pt}
 table{width:180pt;border-spacing:0}
 td{padding:2pt}`)},
 	})
+
 	if err != nil {
 		t.Fatal(err)
 	}
 	frame := findBoxByClass(t, res, "frame")
 	doc := pdf.NewDocument()
+
 	if err := Paint(doc, res, PaintOptions{PageWidth: 300, PageHeight: 200}); err != nil {
 		t.Fatal(err)
 	}
+
 	if doc.PageCount() < 2 {
 		t.Fatal("test did not cross a page boundary")
 	}
 	bottom := frame.y + frame.height
 	inkBottom := frame.y
 	borderBottom := frame.y
-	for _, op := range res.Ops {
-		if op.Kind == OpText {
-			inkBottom = max(inkBottom, opInkBottom(op))
+
+	for _, operation := range res.Ops {
+		if operation.Kind == OpText {
+			inkBottom = max(inkBottom, opInkBottom(operation))
 		}
-		if op.Kind == OpStrokeRect && near(op.X, frame.x) && near(op.W, frame.w) {
-			borderBottom = max(borderBottom, op.Y+op.H)
+
+		if operation.Kind == OpStrokeRect && near(operation.X, frame.x) && near(operation.W, frame.w) {
+			borderBottom = max(borderBottom, operation.Y+operation.H)
 		}
 	}
+
 	if bottom < inkBottom-0.01 {
 		t.Fatalf("frame bottom=%g before paginated text bottom=%g", bottom, inkBottom)
 	}
+
 	if borderBottom < inkBottom-0.01 {
 		t.Fatalf("painted rounded border bottom=%g before text bottom=%g", borderBottom, inkBottom)
 	}
@@ -117,6 +140,8 @@ func TestRoundedChromeExcludesIndependentPositionedDescendants(t *testing.T) {
 
 	for _, positionedScope := range []bool{false, true} {
 		t.Run(fmt.Sprintf("positioned-scope=%v", positionedScope), func(t *testing.T) {
+			t.Parallel()
+
 			style := initialStyle()
 			style.PaddingBottom = 10
 			style.BorderLeft = border{Width: 2, Style: "solid"}
@@ -134,6 +159,7 @@ func TestRoundedChromeExcludesIndependentPositionedDescendants(t *testing.T) {
 				{Kind: OpImage, Y: 300, W: 10, H: 10, Positioned: true},
 			}}
 			stretchPaginatedChrome(res)
+
 			if !near(frame.height, 140) || !near(res.Ops[0].H, 140) {
 				t.Fatalf("frame height=%g, painted height=%g, want 140 around own flow only", frame.height, res.Ops[0].H)
 			}

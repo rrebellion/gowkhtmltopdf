@@ -12,6 +12,8 @@ import "strings"
 // direct td/th children, one margin-bearing inline-block text cell and one
 // in-flow media-only cell. Explicit rows, ordinary flow tables and independently
 // positioned media retain their own positioning rules.
+//
+//nolint:cyclop // The ordered guards express the narrow compatibility contract.
 func (e *engine) alignFixedAnonymousRowDecorations(table *box, cells []*box, shifted *box, shift float64) {
 	if shift <= 0 || e.opts.Media != "print" || table == nil || table.style == nil ||
 		table.style.Position != positionFixed || len(cells) != 2 {
@@ -19,11 +21,13 @@ func (e *engine) alignFixedAnonymousRowDecorations(table *box, cells []*box, shi
 	}
 
 	var text, media *box
+
 	for _, cell := range cells {
 		if cell == nil || cell.node == nil || cell.node.Parent != table.node {
 			return
 		}
 		hasText, hasMedia, positioned := e.fixedRowCellInk(cell)
+
 		switch {
 		case hasText && !hasMedia && !positioned && marginInlineBlockCell(cell):
 			text = cell
@@ -33,6 +37,7 @@ func (e *engine) alignFixedAnonymousRowDecorations(table *box, cells []*box, shi
 			return
 		}
 	}
+
 	if text == nil || media == nil || text != shifted {
 		return
 	}
@@ -42,30 +47,37 @@ func (e *engine) alignFixedAnonymousRowDecorations(table *box, cells []*box, shi
 			shiftOpY(&e.ops[i], shift)
 		}
 	}
+
 	for i := media.contentOpStart; i <= media.contentOpEnd && i < len(e.ops); i++ {
 		shiftOpY(&e.ops[i], shift)
 	}
+
 	for _, child := range media.children {
 		shiftBoxGeometry(child, 0, shift)
 		shiftDeferredChrome(e.deferredChrome, child, 0, shift)
 	}
 }
 
-func (e *engine) fixedRowCellInk(cell *box) (text, media, positioned bool) {
+func (e *engine) fixedRowCellInk(cell *box) (bool, bool, bool) {
+	var hasText, hasMedia, hasPositioned bool
+
 	for i := cell.contentOpStart; i <= cell.contentOpEnd && i < len(e.ops); i++ {
-		op := e.ops[i]
+		operation := e.ops[i]
+
 		if tableCellHasOutOfFlowOp(cell, i) {
-			positioned = true
+			hasPositioned = true
 		}
-		if op.Kind == OpText && strings.TrimSpace(op.Text) != "" {
-			text = true
+
+		if operation.Kind == OpText && strings.TrimSpace(operation.Text) != "" {
+			hasText = true
 		}
-		if op.Kind == OpImage && !op.IsBackground {
-			media = true
+
+		if operation.Kind == OpImage && !operation.IsBackground {
+			hasMedia = true
 		}
 	}
 
-	return text, media, positioned
+	return hasText, hasMedia, hasPositioned
 }
 
 func marginInlineBlockCell(cell *box) bool {

@@ -1758,7 +1758,6 @@ func (e *engine) splitTextByFace(cssSheet string, sty *ResolvedStyle) []faceRun 
 	return runs
 }
 
-//nolint:wsl // hot path keeps the primary-face fast path compact
 func (e *engine) primaryFaceRun(cssSheet string, sty *ResolvedStyle) (faceRun, bool) {
 	if cssSheet == "" || sty == nil {
 		return faceRun{}, false //nolint:exhaustruct // intentional zero fields
@@ -1858,6 +1857,7 @@ func (e *engine) inlineFontMetrics(text string, style *ResolvedStyle) (float64, 
 	for _, run := range runs {
 		ascent := e.fontAscentFace(run.face, size)
 		descent := e.fontDescentFace(run.face, size)
+
 		if style.LineHeight <= 0 {
 			ascent, descent = e.normalFontMetrics(run.face, size)
 		}

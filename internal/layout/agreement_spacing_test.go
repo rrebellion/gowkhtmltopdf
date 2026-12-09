@@ -7,6 +7,7 @@ import (
 	"github.com/rrebellion/gowkhtmltopdf/internal/css"
 )
 
+//nolint:cyclop,funlen,lll // One long authored agreement verifies its spacing as a single flow.
 func TestAgreementBlockSpacingMatchesReference(t *testing.T) {
 	t.Parallel()
 
@@ -42,27 +43,32 @@ p { margin:0; font:14px 'Roboto'; font-family:sans-serif; }
 		Width: 595.28 - 2*28.346, Height: 841.89 - 2*28.346,
 		Sheets: []*css.Stylesheet{parsed}, Background: true, Zoom: .8,
 	})
+
 	if err != nil {
 		t.Fatal(err)
 	}
 	var cityY, firstTextY, lastIntroY, headingY, firstItemY float64
-	for _, op := range res.Ops {
-		if op.Kind != OpText {
+	operations := res.Ops
+
+	for _, operation := range operations {
+		if operation.Kind != OpText {
 			continue
 		}
+
 		switch {
-		case strings.Contains(op.Text, "г. Тестов"):
-			cityY = op.Y
-		case strings.Contains(op.Text, "ООО"):
-			firstTextY = op.Y
-		case strings.Contains(op.Text, "нижеследующ"):
-			lastIntroY = op.Y
-		case strings.Contains(op.Text, "ЭЛЕКТРОННЫЙ СЕРВИС"):
-			headingY = op.Y
-		case strings.Contains(op.Text, "Настоящий"):
-			firstItemY = op.Y
+		case strings.Contains(operation.Text, "г. Тестов"):
+			cityY = operation.Y
+		case strings.Contains(operation.Text, "ООО"):
+			firstTextY = operation.Y
+		case strings.Contains(operation.Text, "нижеследующ"):
+			lastIntroY = operation.Y
+		case strings.Contains(operation.Text, "ЭЛЕКТРОННЫЙ СЕРВИС"):
+			headingY = operation.Y
+		case strings.Contains(operation.Text, "Настоящий"):
+			firstItemY = operation.Y
 		}
 	}
+
 	for name, y := range map[string]float64{
 		"city": cityY, "intro": firstTextY, "intro end": lastIntroY,
 		"section heading": headingY, "first list item": firstItemY,
@@ -75,9 +81,11 @@ p { margin:0; font:14px 'Roboto'; font-family:sans-serif; }
 	if gap := firstTextY - cityY; gap < 17 || gap > 19 {
 		t.Errorf("city-to-intro gap = %.2fpt, want one blank line near 18pt", gap)
 	}
+
 	if gap := headingY - lastIntroY; gap < 27 || gap > 29.5 {
 		t.Errorf("intro-to-heading gap = %.2fpt, want reference near 28.2pt", gap)
 	}
+
 	if gap := firstItemY - headingY; gap < 17.4 || gap > 19.8 {
 		t.Errorf("heading-to-first-item gap = %.2fpt, want reference near 18.6pt", gap)
 	}

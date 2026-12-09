@@ -445,6 +445,7 @@ func newHFGeom(glob settings.PdfGlobal) (hfGeom, error) {
 	if glob.Size.Width <= 0 || glob.Size.Height <= 0 {
 		geom.usePrinterGrid()
 	}
+
 	geom.recomputeContent()
 
 	return geom, nil

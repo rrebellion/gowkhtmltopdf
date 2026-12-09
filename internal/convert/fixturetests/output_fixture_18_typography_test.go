@@ -21,7 +21,17 @@ func TestOutputFixture18Typography(t *testing.T) {
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 	bodyColor := [3]float64{34.0 / 255, 34.0 / 255, 34.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Heading level 1 - document title", 28.346, 798.111, 14.4, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Heading level 1 - document title",
+		28.346,
+		798.111,
+		14.4,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 1, "italic via em", 173.264, 683.25, 8, "LiberationSans-Italic", bodyColor)
 	assertOpsTextRun(t, committed, 1, "small text", 539.671, 683.25, 6.664, "LiberationSans-Regular", bodyColor)
 	assertOpsStrokeSegment(t, committed, 1, 29.246, 621.479, 29.246, 611.679, headingBlue, 1.8)

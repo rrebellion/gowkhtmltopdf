@@ -167,12 +167,14 @@ func paintGoldenFixture(t *testing.T, name string) (*Result, float64) {
 		t.Fatal(err)
 	}
 	doc := pdf.NewDocument()
+
 	if err := Paint(doc, res, PaintOptions{
 		PageWidth: pageW, PageHeight: pageH,
 		MarginTop: mat, MarginBottom: mat, MarginLeft: mat, MarginRight: mat,
 	}); err != nil {
 		t.Fatal(err)
 	}
+
 	return res, contentH
 }
 

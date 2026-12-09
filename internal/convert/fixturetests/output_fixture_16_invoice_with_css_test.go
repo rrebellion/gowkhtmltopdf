@@ -26,7 +26,17 @@ func TestOutputFixture16InvoiceWithCSS(t *testing.T) {
 	footerColor := [3]float64{102.0 / 255, 102.0 / 255, 102.0 / 255}
 	border := [3]float64{170.0 / 255, 183.0 / 255, 196.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Nordwind Industries GmbH", 28.346, 802.643, 13.6, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Nordwind Industries GmbH",
+		28.346,
+		802.643,
+		13.6,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 1, "#", 32.746, 694.573, 7.2, "LiberationSans-Bold", white)
 	assertOpsTextRun(t, committed, 1,
 		"Payment terms: net 30 days from issue date. Late payment interest: 2 % per month. "+

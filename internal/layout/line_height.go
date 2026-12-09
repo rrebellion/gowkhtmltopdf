@@ -8,6 +8,7 @@ const (
 	qtSansUnitsPerEm = 2048
 	qtSansAscent     = 1577
 	qtSansDescent    = 471
+	halfMetric       = 2
 )
 
 // lineHeightOf resolves normal line-height from the selected face's metrics.
@@ -59,8 +60,9 @@ func (e *engine) normalFontMetrics(face *pdf.Font, size float64) (float64, float
 	descent := float64(-face.Descent()) * size / upm
 	// A negative platform leading must not make the line smaller than its
 	// ascent and descent, as in SimpleFontDataQt::platformInit.
-	gap := max(0, float64(face.LineGap())) * size / upm / 2
-	metrics := ascent + descent + 2*gap
+	gap := max(0, float64(face.LineGap())) * size / upm / halfMetric
+	metrics := ascent + descent + halfMetric*gap
+
 	if metrics > size && metrics > 0 {
 		scale := size / metrics
 		ascent *= scale

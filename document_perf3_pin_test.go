@@ -53,7 +53,7 @@ func TestPerf3OutputBytesPin(t *testing.T) {
 	}
 
 	if got := len(pdfBytes); got != perf3OutputBytesPin {
-		t.Fatalf("output-bytes = %d, want %d (toolchain %s; page count and ordered text checks passed; use the go.mod toolchain via make test)",
+		t.Fatalf("output-bytes = %d, want %d (toolchain %s; pages/text passed; use make test)",
 			got, perf3OutputBytesPin, runtime.Version())
 	}
 }

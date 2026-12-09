@@ -1,4 +1,3 @@
-//nolint:dupl // fixture contracts intentionally keep their measured assertions local
 package fixturetests
 
 import "testing"
@@ -26,7 +25,17 @@ func TestOutputFixture15BulletedRequirements(t *testing.T) {
 	tableFill := [3]float64{232.0 / 255, 238.0 / 255, 245.0 / 255}
 	border := [3]float64{185.0 / 255, 198.0 / 255, 210.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Requirements - Ordering API v2", 28.346, 800.983, 12, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Requirements - Ordering API v2",
+		28.346,
+		800.983,
+		12,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 1, "Idempotency:", 80.108, 655.127, 8, "LiberationSans-Italic", bodyColor)
 	assertOpsTextRun(t, committed, 1, "Criteria", 32.9, 530.587, 8, "LiberationSans-Bold", bodyColor)
 	assertOpsFillRect(t, committed, 1, 28.5, 525.06, 198.721, 16.6, tableFill)

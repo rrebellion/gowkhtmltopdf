@@ -921,8 +921,6 @@ func (c *Content) imageResources() map[string]string {
 const extGStateHint = 64
 
 // extGState returns the ExtGState dict for the page resources ("" when none).
-//
-//nolint:wsl // resource sorting and serialization stay together for deterministic output
 func (c *Content) extGState() string {
 	if c.opacity <= 0 && len(c.blendUses) == 0 && len(c.alphaUses) == 0 {
 		return ""

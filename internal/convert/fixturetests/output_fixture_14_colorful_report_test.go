@@ -25,7 +25,17 @@ func TestOutputFixture14ColorfulReport(t *testing.T) {
 	bannerBlue := [3]float64{15.0 / 255, 58.0 / 255, 95.0 / 255}
 	headerFill := [3]float64{217.0 / 255, 230.0 / 255, 242.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "September 2024 - Executive Dashboard", 36.746, 799.849, 9.6, "LiberationSans-Bold", white)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"September 2024 - Executive Dashboard",
+		36.746,
+		799.849,
+		9.6,
+		"LiberationSans-Bold",
+		white,
+	)
 	assertOpsTextRun(t, committed, 1, "Outstanding escalations", 36.1, 700.088, 8, "LiberationSans-Regular", red)
 	assertOpsFillRect(t, committed, 1, 28.5, 783.5, 537.75, 30, bannerBlue)
 	assertOpsFillRect(t, committed, 1, 28.5, 759.9, 173.576, 16.4, headerFill)

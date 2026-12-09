@@ -144,6 +144,7 @@ func (a *glyphAtlas) get(key glyphKey, makeEnt func() *glyphCacheEntry) *glyphCa
 	}
 
 	a.mu.Lock()
+
 	if ent, ok := a.m[key]; ok {
 		a.mu.Unlock()
 

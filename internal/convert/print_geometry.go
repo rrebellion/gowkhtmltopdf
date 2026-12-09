@@ -7,6 +7,8 @@ import "math"
 // Explicit custom paper and CSS page boxes retain their authored precision.
 const printerPixelPt = 72.0 / 96.0
 
+const printerViewportEpsilon = 1e-9
+
 func (g *hfGeom) usePrinterGrid() {
 	g.printerGrid = true
 	g.pageW = math.Round(g.pageW)
@@ -22,5 +24,5 @@ func printerMargin(points float64) float64 {
 }
 
 func printerViewport(points float64) float64 {
-	return math.Floor(points/printerPixelPt+1e-9) * printerPixelPt
+	return math.Floor(points/printerPixelPt+printerViewportEpsilon) * printerPixelPt
 }

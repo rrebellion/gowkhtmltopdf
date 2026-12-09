@@ -59,6 +59,7 @@ func TestCompareWithWkhtmltopdfBinary(t *testing.T) {
 
 	timePath := cliCompareGNUTime(t)
 	wkVersion := wkhtmltopdfVersion(t, wkPath)
+
 	if wkVersion == "unknown" {
 		t.Skip("wkhtmltopdf --version failed; PATH may contain an unusable shim")
 	}
@@ -201,12 +202,14 @@ func cliCompareGNUTime(tb testing.TB) string {
 			continue
 		}
 		version, err := exec.CommandContext(tb.Context(), path, "--version").CombinedOutput()
+
 		if err == nil && bytes.Contains(version, []byte("GNU")) {
 			return path
 		}
 	}
 
 	tb.Skip("external CLI comparison requires GNU time (gtime on macOS)")
+
 	return ""
 }
 

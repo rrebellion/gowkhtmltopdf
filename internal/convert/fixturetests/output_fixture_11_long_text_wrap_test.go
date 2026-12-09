@@ -19,7 +19,17 @@ func TestOutputFixture11LongTextWrap(t *testing.T) {
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 	bodyColor := [3]float64{28.0 / 255, 28.0 / 255, 28.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "How Long Documents Paginate", 28.346, 803.285, 12.8, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"How Long Documents Paginate",
+		28.346,
+		803.285,
+		12.8,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 2, "exists ", 96.823, 434.744, 8, "LiberationSans-Regular", bodyColor)
 
 	if committed.Pages != 2 || len(committed.MediaBoxes) != 2 {

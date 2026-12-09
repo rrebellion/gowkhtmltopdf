@@ -11,6 +11,7 @@ import (
 // Keep loaded fonts and screen rendering on their fractional-size path.
 func (e *engine) textFontSize(style *ResolvedStyle) float64 {
 	face := e.faceFor(style)
+
 	return e.printFontSize(usedFontSize(style, face), face) * e.scale
 }
 

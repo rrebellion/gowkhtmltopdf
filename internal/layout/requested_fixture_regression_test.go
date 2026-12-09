@@ -75,6 +75,7 @@ func TestFixture21WorkPackageWithoutTheadDoesNotRepeatHeader(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Check repeated-header positions and table bounds in the same golden fixture.
 func TestFixture23RepeatedHeaderHasNoVisualGap(t *testing.T) {
 	t.Parallel()
 

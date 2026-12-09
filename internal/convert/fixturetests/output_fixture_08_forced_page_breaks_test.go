@@ -26,7 +26,17 @@ func TestOutputFixture08ForcedPageBreaks(t *testing.T) {
 	keepFill := [3]float64{243.0 / 255, 247.0 / 255, 252.0 / 255}
 	border := [3]float64{197.0 / 255, 213.0 / 255, 232.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Facility Operations Manual", 28.346, 803.285, 12.8, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Facility Operations Manual",
+		28.346,
+		803.285,
+		12.8,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 2, "1. Shift handover", 28.346, 805.849, 9.6, "LiberationSans-Bold", headingBlue)
 	assertOpsTextRun(t, committed, 3, "2. Weekly inspection", 28.346, 805.849, 9.6, "LiberationSans-Bold", headingBlue)
 	assertOpsTextRun(t, committed, 4, "3. Emergency response", 28.346, 805.849, 9.6, "LiberationSans-Bold", headingBlue)

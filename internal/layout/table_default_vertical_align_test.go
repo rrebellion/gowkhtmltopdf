@@ -15,25 +15,32 @@ func TestTableDefaultVerticalAlign(t *testing.T) {
 		if name == "" {
 			name = "direct-row"
 		}
+
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			source := `<tr><th>Label</th><td>Value</td></tr>`
 			if group != "" {
 				source = "<" + group + ">" + source + "</" + group + ">"
 			}
 			root := mustParse(t, "<html><body><table>"+source+"</table></body></html>")
+
 			for _, override := range []string{"", "top", "baseline", "bottom"} {
 				var sheets []*css.Stylesheet
 				want := cssVerticalAlignMiddle
+
 				if override != "" {
 					sheets = append(sheets, sheet(t, "tr { vertical-align: "+override+" }"))
 					want = override
 				}
 				styles := resolveStyles(root, sheets, "print", testViewport, 800)
+
 				for _, tag := range []string{"tr", "th", "td"} {
 					node := findElementByName(root, tag)
 					if node == nil {
 						t.Fatalf("missing %s", tag)
 					}
+
 					if got := styles[node].VerticalAlign; got != want {
 						t.Errorf("%s with row override %q: vertical-align = %q, want %q", tag, override, got, want)
 					}
@@ -43,6 +50,7 @@ func TestTableDefaultVerticalAlign(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // One fixture checks ordered text and explicit baseline style together.
 func TestTableRowspanSVGDoesNotLowerFirstRowText(t *testing.T) {
 	t.Parallel()
 
@@ -67,29 +75,37 @@ func TestTableRowspanSVGDoesNotLowerFirstRowText(t *testing.T) {
 		texts[strings.TrimSpace(op.Text)] = op
 	}
 	labels := []string{"PAYEE", "INN", "BIK", "ACCOUNT", "CORR", "PURPOSE"}
-	for i, label := range labels {
+
+	for labelIndex, label := range labels {
 		current, ok := texts[label]
 		if !ok {
 			t.Fatalf("missing %s text", label)
 		}
-		if i > 0 && current.Y <= texts[labels[i-1]].Y {
-			t.Errorf("%s at y=%.2f must follow %s at y=%.2f", label, current.Y, labels[i-1], texts[labels[i-1]].Y)
+
+		if labelIndex > 0 && current.Y <= texts[labels[labelIndex-1]].Y {
+			t.Errorf("%s at y=%.2f must follow %s at y=%.2f",
+				label, current.Y, labels[labelIndex-1], texts[labels[labelIndex-1]].Y)
 		}
 	}
 	company, ok := texts["COMPANY"]
+
 	if !ok {
 		t.Fatal("missing COMPANY text")
 	}
+
 	if !near(texts["PAYEE"].Y, company.Y) {
 		t.Errorf("first row label/value differ: %.2f and %.2f", texts["PAYEE"].Y, company.Y)
 	}
+
 	for _, b := range res.boxes {
 		if b.node != nil && b.node.Name == "td" && b.node.Attribute("style") == "vertical-align:baseline" {
 			if b.style.VerticalAlign != "baseline" {
 				t.Errorf("explicit cell baseline replaced by %q", b.style.VerticalAlign)
 			}
+
 			return
 		}
 	}
+
 	t.Fatal("missing explicit baseline cell")
 }

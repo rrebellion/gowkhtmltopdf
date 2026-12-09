@@ -296,6 +296,7 @@ func (e *engine) flowChildren(
 	if parent != nil {
 		parentNode = parent.node
 	}
+
 	if !sizeContained && !e.childBottomMarginCanCollapse(parentNode, sty) {
 		curY += prevBottom
 	}
@@ -402,6 +403,8 @@ func (e *engine) flushDeferredFlowChildren(
 // flowOneChild advances one flow child (inline run, block, float or
 // out-of-flow deferral), returning the updated cy, prevBottom, loop index and
 // deferred list (extracted from flowChildren to keep each piece focused).
+//
+//nolint:cyclop // Child flow combines float, inline, block, and deferred-position cases.
 func (e *engine) flowOneChild(
 	parent *box, children []*html.Node, idx int, sty ResolvedStyle,
 	contentW, contentX, posY, curY, prevBottom float64, floats *floatState, deferred []*html.Node,
@@ -428,10 +431,12 @@ func (e *engine) flowOneChild(
 
 		curY = floats.clearFloats(childStyle.Clear, posY, curY)
 		floatY := curY
+
 		if idx > 0 && e.isInlineChild(children[idx-1]) {
 			lineHeight := e.lineHeightOf(&sty) * e.scale
 			floatY = max(0, curY-lineHeight)
 		}
+
 		attachFlowBox(parent, e.placeFloat(node, childStyle, floats, contentW, contentX, posY, floatY), e)
 
 		prevBottom = 0
@@ -463,20 +468,25 @@ func (e *engine) flowOneChild(
 
 // isFirstListItem reports a list's first in-flow item when its block-start
 // margin can collapse through the list container.
-func isFirstListItem(parent *box, children []*html.Node, idx int, e *engine) bool {
+//
+//nolint:cyclop // List marker detection checks prior siblings and their computed display state.
+func isFirstListItem(parent *box, children []*html.Node, idx int, engine *engine) bool {
 	if parent == nil || parent.node == nil ||
 		(parent.node.Name != "ul" && parent.node.Name != "ol") ||
 		idx < 0 || idx >= len(children) || children[idx].Name != "li" {
 		return false
 	}
+
 	for _, sibling := range children[:idx] {
-		style := e.stylePtr(sibling)
+		style := engine.stylePtr(sibling)
 		if sibling.Type == html.CommentNode || isSkippableFlowNode(sibling, style) {
 			continue
 		}
+
 		return false
 	}
-	parentStyle := e.stylePtr(parent.node)
+	parentStyle := engine.stylePtr(parent.node)
+
 	return parentStyle != nil && parentStyle.PaddingTop == 0 &&
 		parentStyle.BorderTop.Width == 0 && !establishesBFC(*parentStyle)
 }
@@ -646,6 +656,8 @@ func (e *engine) stampContainmentClip(boxNode *box, sty ResolvedStyle) {
 // parentTrim/isFirst/isLast implement margin-trim lite for horizontal-tb:
 // block-start => top of first, block-end => bottom of last,
 // inline-start => left of first, inline-end => right of last.
+//
+//nolint:cyclop // Block child layout applies margins, trim, breaks, and collapse rules together.
 func (e *engine) layoutBlockChild(
 	parent *box, node *html.Node, floats *floatState, contentW, contentX, posY, curY, prevBottom float64,
 	parentTrim string, isFirst, isLast, collapseListStart bool,
@@ -666,6 +678,7 @@ func (e *engine) layoutBlockChild(
 
 	curY = floats.clearFloats(clearVal, posY, curY)
 	marginTop := e.scalePt(cstate.MarginTop)
+
 	if collapseListStart && parent != nil && parent.style != nil {
 		parentMarginTop := e.scalePt(parent.style.MarginTop)
 		marginTop = max(0, marginTop-parentMarginTop)
@@ -710,6 +723,7 @@ func (e *engine) layoutBlockChild(
 	if isLast && marginTrimTrimsBlockEnd(parentTrim) {
 		marginBottom = 0
 	}
+
 	if cblock.height == 0 && prevBottom >= 0 && e.emptyBlockMarginsCollapse(node, cstate) {
 		// An empty block does not separate adjoining margins. Keep the
 		// combined margin pending instead of advancing once for each side.
@@ -717,6 +731,7 @@ func (e *engine) layoutBlockChild(
 
 		return beforeMargins, marginBottom, cblock
 	}
+
 	return curY + cblock.height, marginBottom, cblock
 }
 
@@ -1368,9 +1383,11 @@ func shiftBoxGeometry(boxNode *box, deltaX, deltaY float64) {
 
 	boxNode.x += deltaX
 	boxNode.y += deltaY
+
 	if boxNode.firstBaseline > 0 {
 		boxNode.firstBaseline += deltaY
 	}
+
 	if boxNode.lastBaseline > 0 {
 		boxNode.lastBaseline += deltaY
 	}

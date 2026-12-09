@@ -131,7 +131,8 @@ func (e *engine) makeInflowPseudoItem(
 	}
 
 	item := e.textItem(txt, pstyle)
-	if pstyle.Display == "inline-block" {
+
+	if pstyle.Display == cssDisplayInlineBlock {
 		minWidth := e.scalePt(pstyle.MinWidth)
 		if minWidth > item.w {
 			item.w = minWidth
@@ -139,6 +140,7 @@ func (e *engine) makeInflowPseudoItem(
 		item.marginL = e.scalePt(pstyle.MarginLeft)
 		item.marginR = e.scalePt(pstyle.MarginRight)
 	}
+
 	e.enableInlineChrome(&item)
 
 	return item, true
@@ -271,6 +273,7 @@ func (e *engine) layoutInlineFloats(
 			idx++ // consume br
 		}
 
+		//nolint:nestif // Forced breaks and oversized unbreakable items need separate recovery paths.
 		if end == start {
 			if start < len(items) && items[start].forceBreak {
 				leftY += e.surroundingLineHeight(blockStyle, nil) * e.scale
@@ -1044,6 +1047,7 @@ func (e *engine) emitLine( //nolint:funlen
 	if boxNode != nil && boxNode.firstBaseline == 0 {
 		boxNode.firstBaseline = baseline
 	}
+
 	if boxNode != nil {
 		boxNode.lastBaseline = baseline
 	}
@@ -1195,7 +1199,7 @@ func (e *engine) trimTrailingSpace(line []inlineItem) {
 // block + trimStart/trimEnd apply CSS text-box-trim / text-box-edge on the
 // first and last line of a block container.
 //
-//nolint:cyclop // line metrics combine inline item classes and chrome
+//nolint:cyclop,gocognit // Line metrics combine inline item classes and chrome.
 func (e *engine) lineMetrics( //nolint:funlen
 	line []inlineItem, lineY float64, block *ResolvedStyle, trimStart, trimEnd bool,
 ) (float64, float64) {
@@ -1221,6 +1225,7 @@ func (e *engine) lineMetrics( //nolint:funlen
 			ascent, descent := e.atomicInlineAlign(item)
 			ascent += item.marginT
 			descent += item.marginB
+
 			if ascent > maxAscent {
 				maxAscent = ascent
 			}
@@ -1233,14 +1238,15 @@ func (e *engine) lineMetrics( //nolint:funlen
 		}
 
 		ascent, descent := e.inlineFontMetrics(item.text, item.style)
-		lh := e.lineHeightOf(item.style) * e.scale
-		if item.style.LineHeight > 0 && lh > 0 && ascent+descent > lh {
-			factor := lh / (ascent + descent)
+		lineHeight := e.lineHeightOf(item.style) * e.scale
+
+		if item.style.LineHeight > 0 && lineHeight > 0 && ascent+descent > lineHeight {
+			factor := lineHeight / (ascent + descent)
 			ascent *= factor
 			descent *= factor
 		}
 
-		extra := (lh - ascent - descent) / inlineHalfDivisor
+		extra := (lineHeight - ascent - descent) / inlineHalfDivisor
 		if extra < 0 {
 			extra = 0
 		}

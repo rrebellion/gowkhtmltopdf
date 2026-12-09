@@ -211,6 +211,7 @@ func TestObjectPositionRightBottom(t *testing.T) {
 	if !near(img.X+img.W, body.x+40) {
 		t.Fatalf("right edge = %.1f, want box right %.1f", img.X+img.W, body.x+40)
 	}
+
 	if !near(img.Y+img.H, body.y+40) {
 		t.Fatalf("bottom edge = %.1f, want box bottom %.1f", img.Y+img.H, body.y+40)
 	}

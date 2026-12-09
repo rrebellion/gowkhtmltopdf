@@ -595,11 +595,16 @@ func parseFontFace(block string) FontFace {
 
 // ParseFontWeight parses a single @font-face weight descriptor.
 func ParseFontWeight(value string) (int, bool) {
+	const (
+		fontWeightNormal = 400
+		fontWeightBold   = 700
+	)
+
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case "normal":
-		return 400, true
+		return fontWeightNormal, true
 	case "bold":
-		return 700, true
+		return fontWeightBold, true
 	}
 
 	weight, ok := ParseNumber(value)
@@ -746,10 +751,11 @@ func parseNestedAtRule(
 	}
 }
 
-// parseNestedPageRule preserves page descriptors inside conditional rule
-// lists. A footer in this WebKit extension starts at the end of the body
-// containing block. top:100% expresses that anchor and outranks a footer's
-// inline bottom:0 declaration.
+// parseNestedPageRule preserves page descriptors inside conditional rule lists.
+// A footer in this WebKit extension starts at the end of the body containing
+// block. top:100% expresses that anchor and outranks a footer's inline bottom:0.
+//
+//nolint:cyclop // Parses and preserves the nested @page rule and WebKit footer extension.
 func parseNestedPageRule(
 	str *Stylesheet, block, media string, contQ *ContainerQuery, orderPtr *int,
 ) (string, []Rule, error) {
@@ -765,6 +771,7 @@ func parseNestedPageRule(
 
 	prelude := strings.TrimSpace(block[len("@page"):open])
 	sel := parsePageSelector(prelude)
+
 	if strings.TrimSpace(prelude) != "" && sel == "" {
 		return rest, nil, nil
 	}
@@ -774,6 +781,7 @@ func parseNestedPageRule(
 	str.Pages = append(str.Pages, PageRule{
 		Sel: sel, Margin: margin, Size: size, Boxes: boxes,
 	})
+
 	if sel == "" {
 		str.Page = applyPageDescriptors(str.Page, margin, size)
 	}
@@ -788,6 +796,7 @@ func parseNestedPageRule(
 	}
 	footerTail := pageBlock[footerAt+len("footer"):]
 	braceRel := strings.IndexByte(footerTail, '{')
+
 	if braceRel < 0 || strings.TrimSpace(footerTail[:braceRel]) != "" {
 		return rest, nil, nil
 	}
@@ -801,7 +810,8 @@ func parseNestedPageRule(
 	if !ok {
 		return rest, nil, nil
 	}
-	rule.Decls = append(rule.Decls, Declaration{Prop: "top", Value: "100%"})
+	footerAnchor := Declaration{Prop: "top", Value: "100%", Important: false}
+	rule.Decls = append(rule.Decls, footerAnchor)
 
 	return rest, []Rule{rule}, nil
 }

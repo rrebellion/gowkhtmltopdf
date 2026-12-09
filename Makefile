@@ -60,14 +60,24 @@ test-race:
 # Runs every linter enabled in .golangci.yml (enable-all), the file-size gate
 # (scripts/check-file-size.sh), then frontend `npm run lint` (ESLint plus
 # src/data content/config checks). Installs the pinned golangci-lint binary
-# into $(go env GOPATH)/bin when missing, using the project toolchain.
+# into GOBIN (or GOPATH/bin) when missing, using the project toolchain.
+# Run the installed path directly; that directory need not be on PATH.
 lint:
-	@command -v golangci-lint >/dev/null 2>&1 || { \
-		echo "golangci-lint not found; installing $(GOLANGCI_LINT_VERSION) with local Go toolchain..."; \
-		go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
-	}
-	golangci-lint version
-	golangci-lint run ./...
+	@set -eu; \
+	linter=$$(command -v golangci-lint || true); \
+	if [ -z "$$linter" ]; then \
+		bin_dir=$$(go env GOBIN); \
+		if [ -z "$$bin_dir" ]; then \
+			bin_dir="$$(go env GOPATH | cut -d: -f1)/bin"; \
+		fi; \
+		linter="$$bin_dir/golangci-lint"; \
+		if [ ! -x "$$linter" ]; then \
+			echo "Installing golangci-lint $(GOLANGCI_LINT_VERSION)..."; \
+			go install github.com/golangci/golangci-lint/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION); \
+		fi; \
+	fi; \
+	"$$linter" version; \
+	"$$linter" run --concurrency=2 ./...
 	$(MAKE) size-check
 	$(MAKE) lint-frontend
 

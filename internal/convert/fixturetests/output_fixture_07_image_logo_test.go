@@ -26,7 +26,19 @@ func TestOutputFixture07ImageLogo(t *testing.T) {
 
 	assertOpsTextRun(t, committed, 1, "Nordwind Industries GmbH", 130.346, 784.744, 12, "LiberationSans-Bold", blue)
 	assertOpsTextRun(t, committed, 1, "Dear Ms. Weber,", 28.346, 760.349, 8, "LiberationSans-Regular", bodyColor)
-	assertOpsTextRun(t, committed, 1, "Export Logistics, Nordwind Industries GmbH", 28.346, 628.191, 7.2, "LiberationSans-Regular", [3]float64{85.0 / 255, 85.0 / 255, 85.0 / 255})
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Export Logistics, Nordwind Industries GmbH",
+		28.346,
+		628.191,
+		7.2,
+		"LiberationSans-Regular",
+		[3]float64{85.0 / 255,
+			85.0 / 255,
+			85.0 / 255},
+	)
 
 	assertOpsImageBox(t, committed, 1, 28.346, 783.552, 96, 28.8)
 	assertOpsImageBox(t, committed, 1, 28.346, 691.561, 43.2, 19.2)

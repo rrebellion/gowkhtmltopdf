@@ -13,10 +13,54 @@ func TestOutputFixture45PurchaseOrder(t *testing.T) {
 
 	textColor := [3]float64{32.0 / 255, 43.0 / 255, 54.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Purchase Order PO-2025-0045", 28.346, 801.361, 15.2, "LiberationSans-Bold", [3]float64{23.0 / 255, 74.0 / 255, 115.0 / 255})
-	assertOpsTextRun(t, committed, 1, "Reference: LAB-DOCK-02", 303.24, 728.252, 7.6, "LiberationSans-Regular", textColor)
-	assertOpsTextRun(t, committed, 1, "Approved by: Daniel Weber", 297.975, 569.209, 7.6, "LiberationSans-Regular", textColor)
-	assertOpsStrokeSegment(t, committed, 1, 29.4, 778.4, 565.35, 778.4, [3]float64{23.0 / 255, 74.0 / 255, 115.0 / 255}, 1.8)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Purchase Order PO-2025-0045",
+		28.346,
+		801.361,
+		15.2,
+		"LiberationSans-Bold",
+		[3]float64{23.0 / 255,
+			74.0 / 255,
+			115.0 / 255},
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Reference: LAB-DOCK-02",
+		303.24,
+		728.252,
+		7.6,
+		"LiberationSans-Regular",
+		textColor,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Approved by: Daniel Weber",
+		297.975,
+		569.209,
+		7.6,
+		"LiberationSans-Regular",
+		textColor,
+	)
+	assertOpsStrokeSegment(
+		t,
+		committed,
+		1,
+		29.4,
+		778.4,
+		565.35,
+		778.4,
+		[3]float64{23.0 / 255,
+			74.0 / 255,
+			115.0 / 255},
+		1.8,
+	)
 
 	assertFixtureOpsShape(t, committed, 1, 43, 78, 6, 0, [4]float64{0, 0, 595, 842})
 }

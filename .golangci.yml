@@ -2,7 +2,7 @@
 # All available linters are enabled except those listed under disable.
 # Docs: https://golangci-lint.run/usage/configuration/
 #
-# Toolchain note: this module is go 1.26 / toolchain go1.26.4.
+# Toolchain note: canonical builds and tests use Go 1.26.4 from go.mod.
 # golangci-lint must be built with Go >= the module version (see Makefile).
 
 run:
@@ -24,6 +24,24 @@ linters:
     # path gowkhtmltopdf* via the stdlib prefix "go". Not worth //nolint noise.
     - depguard
 
+linters-settings:
+  # Preserve the codebase's established Go statement spacing. These settings
+  # relax only wsl's whitespace heuristics; other linters remain enabled.
+  wsl:
+    allow-cuddle-declarations: true
+    allow-assign-and-anything: true
+    allow-multiline-assign: true
+    allow-cuddle-with-calls:
+      - Lock
+      - RLock
+    allow-separated-leading-comment: true
+    force-err-cuddling: false
+    force-short-decl-cuddling: false
+    strict-append: false
+    error-variable-names:
+      - err
+      - errors.Err
+
 issues:
   # Report every finding (default caps hide most of an enable-all run).
   max-issues-per-linter: 0
@@ -42,6 +60,11 @@ issues:
       text: missing the call to method parallel
       linters:
         - paralleltest
+    # These two golden tests repeat the structural assertion shape, but pin
+    # different PDF text, positions, and operation counts.
+    - path: ^internal/convert/fixturetests/output_fixture_(09_multi_section_doc|15_bulleted_requirements)_test\.go$
+      linters:
+        - dupl
   # npm install drops a vendored Go file under flatted; never lint that tree.
   # bindings/c is cgo glue for the Python shared library (Phase 40); its C
   # interop, unsafe, and struct-mirroring patterns are validated via go vet

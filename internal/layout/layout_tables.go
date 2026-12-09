@@ -1393,7 +1393,7 @@ func resolveOneVisibleBorder(firstBorder, secondBorder border, firstVisible, sec
 	return firstBorder
 }
 
-//nolint:cyclop,dupl // horizontal and vertical border scanning are symmetric axis routines
+//nolint:cyclop // horizontal and vertical border scanning are symmetric axis routines
 func horizontalTableBorder(tableBox *box, boundary, col int) (border, bool) {
 	var (
 		best             border
@@ -1460,7 +1460,7 @@ func resolveHorizontalBorderConflict(
 	return resolved, candidateFromUpperRow
 }
 
-//nolint:cyclop,dupl // horizontal and vertical border scanning are symmetric axis routines
+//nolint:cyclop // horizontal and vertical border scanning are symmetric axis routines
 func verticalTableBorder(tableBox *box, row, boundary int) (border, bool) {
 	var (
 		best  border

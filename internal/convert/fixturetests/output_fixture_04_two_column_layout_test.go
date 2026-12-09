@@ -26,7 +26,17 @@ func TestOutputFixture04TwoColumnLayout(t *testing.T) {
 	rightFill := [3]float64{247.0 / 255, 244.0 / 255, 238.0 / 255}
 	leftBorder := [3]float64{197.0 / 255, 213.0 / 255, 232.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Product Brief - Widget 2.0", 28.346, 803.285, 12.8, "LiberationSans-Bold", headingBlue)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Product Brief - Widget 2.0",
+		28.346,
+		803.285,
+		12.8,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
 	assertOpsTextRun(t, committed, 1, "Executive summary", 41.146, 761.57, 8.8, "LiberationSans-Bold", headingBlue)
 	assertOpsTextRun(t, committed, 1, "Key numbers", 307.44, 761.57, 8.8, "LiberationSans-Bold", headingBlue)
 	assertOpsTextRun(t, committed, 1,

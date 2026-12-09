@@ -121,6 +121,7 @@ func layoutFixture60Result(
 	}); err != nil {
 		t.Fatal(err)
 	}
+
 	return res, contentH
 }
 
@@ -257,15 +258,20 @@ func assertBottomRowsSealed(t *testing.T, table *box, res *Result, contentH floa
 	t.Helper()
 
 	checked := 0
+
 	for rowIdx := table.headerRows; rowIdx+1 < len(table.rows); rowIdx++ {
 		top := rowYBounds(table.rows[rowIdx], res)
 		nextTop := rowYBounds(table.rows[rowIdx+1], res)
+
 		if top < 0 || nextTop < 0 || int(top/contentH) == int(nextTop/contentH) {
 			continue
 		}
+
 		assertBottomRowSealed(t, table, res, rowIdx, contentH)
+
 		checked++
 	}
+
 	if checked == 0 {
 		t.Fatal("fixture-60 has no page-ending body rows")
 	}
@@ -296,6 +302,7 @@ func hasFullWidthSeal(res *Result, bot, left, right float64) bool {
 		if paintOp.Kind != OpLine || math.Abs(paintOp.H) > 0.01 || paintOp.W <= 0 {
 			return
 		}
+
 		if math.Abs(paintOp.Y-bot) <= 1.0 {
 			spans = append(spans, interval{paintOp.X, paintOp.X + paintOp.W})
 		}
@@ -308,9 +315,11 @@ func hasFullWidthSeal(res *Result, bot, left, right float64) bool {
 			return false
 		}
 		left = math.Max(left, span.right)
+
 		if left >= right-0.01 {
 			return true
 		}
 	}
+
 	return false
 }

@@ -553,9 +553,9 @@ func applyBoxSizingProps(style *ResolvedStyle, prop, value string, fsize float64
 	switch prop {
 	case "width", "height":
 		return applyBoxMainSizeProps(style, prop, value, fsize, ctx)
-	case "min-width", "min-height":
+	case cssPropMinWidth, cssPropMinHeight:
 		return applyBoxMinExtentProps(style, prop, value, fsize, ctx)
-	case "max-width", "max-height":
+	case cssPropMaxWidth, cssPropMaxHeight:
 		return applyBoxMaxExtentProps(style, prop, value, fsize, ctx)
 	default:
 		return false
@@ -890,8 +890,8 @@ func applyLogicalSizeHorizontal(style *ResolvedStyle, prop, value string, fsize 
 func applyLogicalInset(style *ResolvedStyle, prop, value string, fsize float64, ctx *styleContext) bool {
 	switch prop {
 	case insetKeyword, cssPropInsetBlock, cssPropInsetInline,
-		"inset-block-start", "inset-block-end",
-		"inset-inline-start", "inset-inline-end":
+		cssPropInsetBlockStart, cssPropInsetBlockEnd,
+		cssPropInsetInlineStart, cssPropInsetInlineEnd:
 		if mapsLogicalToPhysical(style) {
 			assignLogicalInset(style, prop, value, fsize, ctx.viewportW, ctx.viewportH)
 		}

@@ -31,8 +31,11 @@ const (
 	cssDPI           = 96.0
 	mmPerInch        = 25.4
 	viewBoxNumParts  = 4
+	viewBoxWidthIdx  = 2
+	viewBoxHeightIdx = 3
 	maxSVGBytes      = 32 << 20
 	maxSVGProbeBytes = 4096
+	alignSplit       = 2
 )
 
 // Static errors returned by Rasterize; callers can match with errors.Is.
@@ -114,6 +117,7 @@ func rasterizeCanvas(data []byte, maxSide int) (pngBytes []byte, w, h int, err e
 	originalViewBox, hasOriginalViewBox := rootSVGViewBox(data)
 	data = normalizePositiveViewBoxOrigin(data)
 	svgCanvas, err := canvas.ParseSVG(bytes.NewReader(data))
+
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("svg canvas: %w", err)
 	}
@@ -150,6 +154,8 @@ func rasterizeCanvas(data []byte, maxSide int) (pngBytes []byte, w, h int, err e
 
 // applySVGAspectRatio corrects canvas' non-uniform root viewBox scaling to
 // match SVG's default preserveAspectRatio="xMidYMid meet" behavior.
+//
+//nolint:cyclop // Each branch corresponds to a distinct SVG preserveAspectRatio rule.
 func applySVGAspectRatio(
 	src image.Image, data []byte, targetW, targetH int, originalViewBox svgViewBox, hasOriginalViewBox bool,
 ) image.Image {
@@ -158,6 +164,7 @@ func applySVGAspectRatio(
 		return src
 	}
 	viewW, viewH := viewBox.width, viewBox.height
+
 	if viewW <= 0 || viewH <= 0 || targetW <= 0 || targetH <= 0 {
 		return src
 	}
@@ -167,12 +174,14 @@ func applySVGAspectRatio(
 		return src
 	}
 	fitViewBox := viewBox
+
 	if hasOriginalViewBox {
 		fitViewBox = originalViewBox
 	}
 	fit := math.Min(float64(targetW)/fitViewBox.width, float64(targetH)/fitViewBox.height)
 	drawW := int(math.Round(float64(src.Bounds().Dx()) * viewW * fit / float64(targetW)))
 	drawH := int(math.Round(float64(src.Bounds().Dy()) * viewH * fit / float64(targetH)))
+
 	if drawW < 1 || drawH < 1 || (drawW == targetW && drawH == targetH) {
 		return src
 	}
@@ -180,6 +189,7 @@ func applySVGAspectRatio(
 	if drawW > src.Bounds().Dx() {
 		drawW = src.Bounds().Dx()
 	}
+
 	if drawH > src.Bounds().Dy() {
 		drawH = src.Bounds().Dy()
 	}
@@ -200,6 +210,7 @@ func applySVGAspectRatio(
 		(viewBox.minY-originalViewBox.minY)*fit
 	y := int(math.Round(yLogical * float64(canvas.Bounds().Dy()) / float64(targetH)))
 	draw.Draw(canvas, image.Rect(x, y, x+drawW, y+drawH), resized, resized.Bounds().Min, draw.Over)
+
 	return canvas
 }
 
@@ -207,9 +218,11 @@ func svgHorizontalAlignOffset(aspect string, spare float64) float64 {
 	if strings.Contains(aspect, "xMax") {
 		return spare
 	}
+
 	if strings.Contains(aspect, "xMid") || strings.TrimSpace(aspect) == "" {
-		return spare / 2
+		return spare / alignSplit
 	}
+
 	return 0
 }
 
@@ -217,20 +230,24 @@ func svgVerticalAlignOffset(aspect string, spare float64) float64 {
 	if strings.Contains(aspect, "YMax") {
 		return spare
 	}
+
 	if strings.Contains(aspect, "YMid") || strings.TrimSpace(aspect) == "" {
-		return spare / 2
+		return spare / alignSplit
 	}
+
 	return 0
 }
 
 func resizeSVGImage(src image.Image, width, height int) image.Image {
 	dst := image.NewNRGBA(image.Rect(0, 0, width, height))
 	srcBounds := src.Bounds()
-	for y := 0; y < height; y++ {
-		sy := srcBounds.Min.Y + y*srcBounds.Dy()/height
-		for x := 0; x < width; x++ {
-			sx := srcBounds.Min.X + x*srcBounds.Dx()/width
-			dst.Set(x, y, src.At(sx, sy))
+
+	for pixelY := range height {
+		sourceY := srcBounds.Min.Y + pixelY*srcBounds.Dy()/height
+
+		for pixelX := range width {
+			sourceX := srcBounds.Min.X + pixelX*srcBounds.Dx()/width
+			dst.Set(pixelX, pixelY, src.At(sourceX, sourceY))
 		}
 	}
 
@@ -244,18 +261,23 @@ type svgViewBox struct {
 }
 
 func rootSVGViewBox(data []byte) (svgViewBox, bool) {
+	var empty svgViewBox
+
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	dec.Strict = false
+
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return svgViewBox{}, false
+			return empty, false
 		}
-		el, ok := tok.(xml.StartElement)
-		if !ok || !strings.EqualFold(el.Name.Local, "svg") {
+		element, ok := tok.(xml.StartElement)
+
+		if !ok || !strings.EqualFold(element.Name.Local, "svg") {
 			continue
 		}
-		for _, attr := range el.Attr {
+
+		for _, attr := range element.Attr {
 			if strings.EqualFold(attr.Name.Local, "viewBox") {
 				parts := splitNums(attr.Value)
 				if len(parts) >= viewBoxNumParts {
@@ -265,31 +287,37 @@ func rootSVGViewBox(data []byte) (svgViewBox, bool) {
 				}
 			}
 		}
-		return svgViewBox{}, false
+
+		return empty, false
 	}
 }
 
 func svgPreserveAspectRatio(data []byte) string {
 	dec := xml.NewDecoder(bytes.NewReader(data))
 	dec.Strict = false
+
 	for {
 		tok, err := dec.Token()
 		if err != nil {
 			return "xMidYMid"
 		}
-		el, ok := tok.(xml.StartElement)
-		if !ok || !strings.EqualFold(el.Name.Local, "svg") {
+		element, ok := tok.(xml.StartElement)
+
+		if !ok || !strings.EqualFold(element.Name.Local, "svg") {
 			continue
 		}
-		for _, attr := range el.Attr {
+
+		for _, attr := range element.Attr {
 			if strings.EqualFold(attr.Name.Local, "preserveAspectRatio") {
 				value := strings.TrimSpace(attr.Value)
 				if strings.HasPrefix(value, "none") {
 					return "none"
 				}
+
 				return value
 			}
 		}
+
 		return "xMidYMid"
 	}
 }
@@ -299,14 +327,16 @@ func svgPreserveAspectRatio(data []byte) string {
 // while their paths still occupy x=0..180; canvas correctly clips that content
 // according to the declared viewBox, unlike the browser renderer used by the
 // reference PDF. The viewport dimensions remain width/height attributes.
+//
+//nolint:cyclop // Validation and normalization branches preserve SVG overflow geometry.
 func normalizePositiveViewBoxOrigin(data []byte) []byte {
 	match := svgViewBoxRE.FindSubmatchIndex(data)
-	if len(match) != 4 {
+	if len(match) != viewBoxNumParts {
 		return data
 	}
 
 	view := splitNums(string(data[match[2]:match[3]]))
-	if len(view) < viewBoxNumParts || view[2] <= 0 || view[3] <= 0 {
+	if len(view) < viewBoxNumParts || view[viewBoxWidthIdx] <= 0 || view[viewBoxHeightIdx] <= 0 {
 		return data
 	}
 
@@ -315,7 +345,7 @@ func normalizePositiveViewBoxOrigin(data []byte) []byte {
 		return data
 	}
 
-	viewMaxX, viewMaxY := view[0]+view[2], view[1]+view[3]
+	viewMaxX, viewMaxY := view[0]+view[viewBoxWidthIdx], view[1]+view[viewBoxHeightIdx]
 	if content[0] >= view[0] && content[1] >= view[1] &&
 		content[2] <= viewMaxX && content[3] <= viewMaxY {
 		return data
@@ -344,24 +374,28 @@ var svgPathDataRE = regexp.MustCompile(`(?i)\bd\s*=\s*["']([^"']+)["']`)
 func svgContentBounds(data []byte) ([4]float64, bool) {
 	var bounds [4]float64
 	found := false
+
 	for _, match := range svgPathDataRE.FindAllSubmatch(data, -1) {
 		path, err := canvas.ParseSVGPath(string(match[1]))
 		if err != nil || path == nil {
 			continue
 		}
-		r := path.FastBounds()
-		if r.Empty() {
+		pathBounds := path.FastBounds()
+
+		if pathBounds.Empty() {
 			continue
 		}
+
 		if !found {
-			bounds = [4]float64{r.X0, r.Y0, r.X1, r.Y1}
+			bounds = [4]float64{pathBounds.X0, pathBounds.Y0, pathBounds.X1, pathBounds.Y1}
 			found = true
+
 			continue
 		}
-		bounds[0] = math.Min(bounds[0], r.X0)
-		bounds[1] = math.Min(bounds[1], r.Y0)
-		bounds[2] = math.Max(bounds[2], r.X1)
-		bounds[3] = math.Max(bounds[3], r.Y1)
+		bounds[0] = math.Min(bounds[0], pathBounds.X0)
+		bounds[1] = math.Min(bounds[1], pathBounds.Y0)
+		bounds[2] = math.Max(bounds[2], pathBounds.X1)
+		bounds[3] = math.Max(bounds[3], pathBounds.Y1)
 	}
 
 	return bounds, found
@@ -466,6 +500,8 @@ func rootSVGSize(data []byte) (float64, float64) {
 
 // svgSizeAttrs derives the intrinsic size from one root SVG element: the
 // viewBox wins, falling back to width/height attributes (in CSS pixels).
+//
+//nolint:cyclop,nestif // Resolves the SVG viewBox first, then independently falls back to dimensions.
 func svgSizeAttrs(elem xml.StartElement) (float64, float64) {
 	attrs := map[string]string{}
 	for _, a := range elem.Attr {
@@ -485,9 +521,11 @@ func svgSizeAttrs(elem xml.StartElement) (float64, float64) {
 				if width > 0 && height <= 0 {
 					height = width * viewH / viewW
 				}
+
 				if height > 0 && width <= 0 {
 					width = height * viewW / viewH
 				}
+
 				if width > 0 && height > 0 {
 					sizeW, sizeH = width, height
 				} else {

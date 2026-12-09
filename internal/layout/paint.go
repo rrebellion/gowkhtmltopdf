@@ -12,6 +12,8 @@ import (
 	"github.com/rrebellion/gowkhtmltopdf/internal/pdf"
 )
 
+const latin1MaxRune = 0xFF
+
 var errNilContext = errs.ErrNilContext
 
 // Static validation errors for PaintOptions. Dynamic values are wrapped with
@@ -240,6 +242,7 @@ func (opts PaintOptions) validate() error {
 		return fmt.Errorf("%w, got %g x %g",
 			errInvalidPaintPage, opts.PageWidth, opts.PageHeight)
 	}
+
 	if !finiteNonNegative(opts.ContentHeight) {
 		return errInvalidContentHeight
 	}
@@ -312,6 +315,7 @@ func PaintContext(ctx context.Context, doc *pdf.Document, res *Result, opts Pain
 	if contentH == 0 {
 		contentH = opts.PageHeight - opts.MarginTop - opts.MarginBottom
 	}
+
 	if contentH <= 0 {
 		contentH = opts.PageHeight
 	}
@@ -861,7 +865,7 @@ func FakeBoldFor(paintOp *Op) bool {
 	}
 
 	for _, r := range paintOp.Text {
-		if r > 0xFF {
+		if r > latin1MaxRune {
 			return false
 		}
 	}

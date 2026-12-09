@@ -15,7 +15,17 @@ func TestOutputFixture21DetailedReport(t *testing.T) {
 	darkBlue := [3]float64{15.0 / 255, 58.0 / 255, 95.0 / 255}
 
 	assertOpsTextRun(t, committed, 1, "Nordwind Industries GmbH", 28.346, 799.309, 13.6, "LiberationSans-Bold", blue)
-	assertOpsTextRun(t, committed, 2, "4. Commercial summary (invoice extract)", 28.5, 797.34, 12, "LiberationSans-Bold", blue)
+	assertOpsTextRun(
+		t,
+		committed,
+		2,
+		"4. Commercial summary (invoice extract)",
+		28.5,
+		797.34,
+		12,
+		"LiberationSans-Bold",
+		blue,
+	)
 	assertOpsTextRun(t, committed, 3, "5. Platform requirements status", 28.5, 797.34, 12, "LiberationSans-Bold", blue)
 	assertOpsFillRect(t, committed, 1, 28.5, 732.62, 537.75, 36.72, darkBlue)
 	assertOpsTextRun(t, committed, 3, "REQ-07", 44.1, 599.785, 7.6, "LiberationSans-Bold", blue)

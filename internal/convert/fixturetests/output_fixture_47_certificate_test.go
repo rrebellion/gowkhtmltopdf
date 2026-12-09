@@ -11,9 +11,45 @@ func TestOutputFixture47Certificate(t *testing.T) {
 
 	assertPageOpsMatch(t, committed, fresh)
 
-	assertOpsTextRun(t, committed, 1, "NORTHSTAR LEARNING INSTITUTE", 173.944, 761.349, 14.4, "LiberationSans-Bold", [3]float64{138.0 / 255, 96.0 / 255, 26.0 / 255})
-	assertOpsTextRun(t, committed, 1, "Certificate of Completion", 109.417, 666.125, 30.4, "LiberationSans-Bold", [3]float64{36.0 / 255, 52.0 / 255, 71.0 / 255})
-	assertOpsTextRun(t, committed, 1, "Amara Okafor", 217.971, 595.172, 25.6, "LiberationSans-Regular", [3]float64{36.0 / 255, 52.0 / 255, 71.0 / 255})
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"NORTHSTAR LEARNING INSTITUTE",
+		173.944,
+		761.349,
+		14.4,
+		"LiberationSans-Bold",
+		[3]float64{138.0 / 255,
+			96.0 / 255,
+			26.0 / 255},
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Certificate of Completion",
+		109.417,
+		666.125,
+		30.4,
+		"LiberationSans-Bold",
+		[3]float64{36.0 / 255,
+			52.0 / 255,
+			71.0 / 255},
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Amara Okafor",
+		217.971,
+		595.172,
+		25.6,
+		"LiberationSans-Regular",
+		[3]float64{36.0 / 255,
+			52.0 / 255,
+			71.0 / 255},
+	)
 	assertOpsImageBox(t, committed, 1, -83.25, 112.116, 585.234, 828.774)
 
 	assertFixtureOpsShape(t, committed, 1, 16, 12, 0, 1, [4]float64{0, 0, 595, 842})

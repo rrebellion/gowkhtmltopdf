@@ -10,11 +10,13 @@ var svgPresentationProperties = [...]string{ //nolint:gochecknoglobals // immuta
 
 func svgPresentationHints(node *html.Node) [len(svgPresentationProperties)]string {
 	var hints [len(svgPresentationProperties)]string
+
 	if isSVGElement(node) {
 		for i, property := range svgPresentationProperties {
 			hints[i] = node.Attribute(property)
 		}
 	}
+
 	return hints
 }
 
@@ -24,6 +26,7 @@ func isSVGElement(node *html.Node) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -34,6 +37,7 @@ func (e *engine) svgComputedPresentation(node *html.Node, name string) bool {
 		return false
 	}
 	style := e.stylePtr(node)
+
 	switch name {
 	case "color":
 		return true

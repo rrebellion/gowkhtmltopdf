@@ -12,6 +12,7 @@ func TestTableDirectCellsFormImplicitRow(t *testing.T) {
 <table><td><div>footer timestamp</div></td><td><div>stamp</div></td></table>
 </body></html>`)
 	text := joinedText(res)
+
 	if !strings.Contains(text, "footer timestamp") || !strings.Contains(text, "stamp") {
 		t.Fatalf("direct table cells were not laid out: %q", text)
 	}

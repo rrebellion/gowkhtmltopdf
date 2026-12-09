@@ -33,6 +33,7 @@ func resolveBlockMargins(eng *engine, style *ResolvedStyle, availW float64) {
 	if style.MarginLeftExpr != "" {
 		style.MarginLeft = marginLen(style.MarginLeftExpr, style.FontSize, containingW)
 	}
+
 	if style.MarginRightExpr != "" {
 		style.MarginRight = marginLen(style.MarginRightExpr, style.FontSize, containingW)
 	}

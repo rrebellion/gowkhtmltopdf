@@ -35,7 +35,10 @@ var (
 	errFontTooLarge           = errors.New("font: input exceeds byte limit")
 )
 
-const maxFontBytes = 32 << 20
+const (
+	maxFontBytes      = 32 << 20
+	hheaLineGapOffset = 10
+)
 
 // Font is a parsed TrueType/OpenType font (table-directory view). It exposes
 // the metrics needed for text layout and the glyph data needed to embed and
@@ -586,7 +589,7 @@ func (f *Font) LineGap() int16 {
 	f.ensureParsed()
 
 	table := f.tables["hhea"]
-	if len(table) < 10 {
+	if len(table) < hheaLineGapOffset {
 		return 0
 	}
 

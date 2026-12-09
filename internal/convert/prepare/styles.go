@@ -417,7 +417,6 @@ func resolvedRef(base, ref string) string {
 	return baseURL.ResolveReference(parsed).String()
 }
 
-//nolint:wsl,nlreturn // collector accumulation flow
 func (collector *sheetCollector) add(sheet *css.Stylesheet) {
 	if sheet == nil {
 		return
@@ -426,20 +425,23 @@ func (collector *sheetCollector) add(sheet *css.Stylesheet) {
 	collector.rules += len(sheet.Rules)
 	if collector.rules > maxStylesheetRules {
 		collector.err = fmt.Errorf("%w: got %d, limit %d", errStylesheetLimit, collector.rules, maxStylesheetRules)
+
 		return
 	}
 	collector.sheets = append(collector.sheets, sheet)
 }
 
-//nolint:wsl,nlreturn // warning routing flow
 func (collector *sheetCollector) warn(format string, args ...any) {
 	if collector.log == nil {
 		return
 	}
+
 	if collector.opts.ObjectIndex > 0 {
 		line.Emit(collector.log, line.Warn, "object %d: "+format, append([]any{collector.opts.ObjectIndex}, args...)...)
+
 		return
 	}
+
 	line.Emit(collector.log, line.Warn, format, args...)
 }
 

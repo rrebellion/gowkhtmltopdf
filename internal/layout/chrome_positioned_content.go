@@ -12,10 +12,12 @@ func chromePositionedContext(res *Result, boxNode *box, owners map[int]*box) boo
 		if owner := owners[idx]; owner != nil && owner != boxNode {
 			continue
 		}
+
 		if res.Ops[idx].Positioned && opOwnedBy(&res.Ops[idx], boxNode, opOwnerChrome) {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -33,16 +35,20 @@ func independentPositionedRanges(boxNode *box) [][2]int {
 			if child == nil {
 				continue
 			}
+
 			if outOfFlowStyle(child.style) {
 				if child.opStart >= 0 && child.opEnd >= child.opStart {
 					ranges = append(ranges, [2]int{child.opStart, child.opEnd})
 				}
+
 				continue
 			}
+
 			walk(child)
 		}
 	}
 	walk(boxNode)
+
 	return ranges
 }
 
@@ -50,13 +56,16 @@ func excludedPositionedInk(operation Op, index int, positionedContext bool, rang
 	if !operation.Positioned {
 		return false
 	}
+
 	if !positionedContext {
 		return true
 	}
+
 	for _, span := range ranges {
 		if index >= span[0] && index <= span[1] {
 			return true
 		}
 	}
+
 	return false
 }

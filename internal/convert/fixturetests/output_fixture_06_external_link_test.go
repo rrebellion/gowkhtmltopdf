@@ -15,6 +15,8 @@ import "testing"
 //	header #e8eef5 at (28.346, 648.944), 218.996x20.600
 //	rule   #c9d4de, 1pt, (28.346, 669.544) to (247.342, 669.544)
 //	1 page, A4, 23 text runs, 34 strokes, 2 fills, no images
+//
+//nolint:funlen // Assertions enumerate the structural golden contract for this fixture.
 func TestOutputFixture06ExternalLink(t *testing.T) {
 	committed := readCommittedOps(t, "fixture-06-external-link.pdf")
 	fresh := freshOps(t, "fixture-06-external-link.html")
@@ -27,13 +29,63 @@ func TestOutputFixture06ExternalLink(t *testing.T) {
 	tableFill := [3]float64{232.0 / 255, 238.0 / 255, 245.0 / 255}
 	border := [3]float64{201.0 / 255, 212.0 / 255, 222.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Partner Handbook", 28.346, 799.309, 13.6, "LiberationSans-Bold", blue)
-	assertOpsTextRun(t, committed, 1, "example.com/partners/register", 115.952, 739.01, 8, "LiberationSans-Regular", linkBlue)
-	assertOpsTextRun(t, committed, 1, "Resources", 28.346, 717.735, 9.6, "LiberationSans-Bold", blue)
-	assertOpsTextRun(t, committed, 1, "External URIs render as PDF link annotations; the engine never fetches the link targets.", 28.5, 565.881, 6.4, "LiberationSans-Regular", muted)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Partner Handbook",
+		28.346,
+		799.309,
+		13.6,
+		"LiberationSans-Bold",
+		blue,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"example.com/partners/register",
+		115.952,
+		739.01,
+		8,
+		"LiberationSans-Regular",
+		linkBlue,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Resources",
+		28.346,
+		717.735,
+		9.6,
+		"LiberationSans-Bold",
+		blue,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"External URIs render as PDF link annotations; the engine never fetches the link targets.",
+		28.5,
+		565.881,
+		6.4,
+		"LiberationSans-Regular",
+		muted,
+	)
 
 	assertOpsFillRect(t, committed, 1, 28.5, 694.02, 228.637, 15.48, tableFill)
-	assertOpsStrokeSegment(t, committed, 1, 28.5, 677.42, 257.137, 677.42, border, 0.6)
+	assertOpsStrokeSegment(
+		t,
+		committed,
+		1,
+		28.5,
+		677.42,
+		257.137,
+		677.42,
+		border,
+		0.6,
+	)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1", committed.Pages, len(committed.MediaBoxes))

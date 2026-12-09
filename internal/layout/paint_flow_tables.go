@@ -111,6 +111,7 @@ func rowHasAuthoredVerticalSpacing(row []*box) bool {
 		if cell == nil || cell.kind != boxKindCell || cell.style == nil {
 			continue
 		}
+
 		if cell.style.PaddingTop > layoutEpsilon || cell.style.PaddingBottom > layoutEpsilon ||
 			cell.rowMarginTop > layoutEpsilon || cell.rowMarginBottom > layoutEpsilon {
 			return true
@@ -460,6 +461,7 @@ func repeatTableHeaderOnPages(res *Result, tblBox *box, contentH float64) {
 					shiftFlowY(res, shiftFrom, shiftTo, bodyTop-layoutCoordEpsilon, deltaY)
 				}
 			}
+
 			cloneHeaderOps(res, hdrFirst, hdrLast, hdrTop, pageTop)
 		}
 
@@ -480,33 +482,6 @@ func sortedPageKeys(pages map[int]bool) []int {
 	sort.Ints(out)
 
 	return out
-}
-
-// ensureBodyBelowRepeatedHeader pushes the first body ops on a continuation
-// page down when they still sit inside the repeated thead band.
-func ensureBodyBelowRepeatedHeader(
-	res *Result, tblBox *box, page int, pageTop, hdrH, contentH float64,
-) {
-	if res == nil || tblBox == nil || hdrH <= 0 {
-		return
-	}
-
-	minTop := pageTop + hdrH
-
-	shiftFrom, shiftTo, bodyTop := tableBodyRange(tblBox, page, res, contentH)
-
-	if shiftFrom < 0 || bodyTop < 0 {
-		return
-	}
-
-	if bodyTop >= minTop-layoutEpsilon {
-		return
-	}
-
-	deltaY := minTop - bodyTop
-	if deltaY > 0 {
-		shiftFlowY(res, shiftFrom, shiftTo, bodyTop-layoutCoordEpsilon, deltaY)
-	}
 }
 
 const (

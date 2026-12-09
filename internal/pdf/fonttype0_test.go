@@ -225,6 +225,7 @@ func TestFontEmbedErrorPropagates(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // The test checks mixed-script fallback selection and encoded output.
 func TestType0MixedLatinFallback(t *testing.T) {
 	t.Parallel()
 
@@ -277,6 +278,7 @@ func TestType0MixedLatinFallback(t *testing.T) {
 	if strings.Contains(renamed, "/CombineF0_u") {
 		t.Fatal("Unicode font resource was caught by simple-font rename")
 	}
+
 	if !strings.Contains(renamed, "/U_F0") {
 		t.Fatal("Unicode font resource name changed with simple-font rename")
 	}

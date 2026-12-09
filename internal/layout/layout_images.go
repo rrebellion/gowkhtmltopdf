@@ -18,6 +18,7 @@ func (e *engine) emitBorders(sty ResolvedStyle, posX, posY, boxW, boxH float64) 
 	right := e.scalePt(borderPaint(sty.BorderRight))
 	bottom := e.scalePt(borderPaint(sty.BorderBottom))
 	left := e.scalePt(borderPaint(sty.BorderLeft))
+
 	if !sty.BorderTop.Transparent {
 		e.emitBorderLine(posX, posY+top/2, boxW, 0, top, sty.BorderTop.Style,
 			sty.BorderTop.Color[0], sty.BorderTop.Color[1], sty.BorderTop.Color[2])

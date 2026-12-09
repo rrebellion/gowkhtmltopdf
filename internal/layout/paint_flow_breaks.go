@@ -1239,17 +1239,19 @@ func isHeadingName(name string) bool {
 // normalizeLeadingRoundedCallouts removes a leading continuation gap from a
 // short rounded block when no text or image ink precedes it on that page.
 //
-//nolint:wsl // the 32pt band is the renderer's continuation-gap threshold
+//nolint:cyclop // Callout normalization accounts for page fragments and rounded edge ownership.
 func normalizeLeadingRoundedCallouts(res *Result, contentH float64) {
 	if res == nil || contentH <= 0 {
 		return
 	}
 
 	var tableCellBoxes map[*box]bool
+
 	for _, boxNode := range flowBoxList(res) {
 		if boxNode.height <= 0 || boxNode.height > contentH*0.35 || !hasRoundedOwnChrome(res, boxNode) {
 			continue
 		}
+
 		if tableCellBoxes == nil {
 			tableCellBoxes = boxesInsideTableCells(res.root)
 		}
@@ -1269,6 +1271,7 @@ func normalizeLeadingRoundedCallouts(res *Result, contentH float64) {
 
 		pageTop := float64(page) * contentH
 		leadingOffset := boxNode.y - pageTop
+
 		if leadingOffset <= layoutEpsilon || leadingOffset > 32 {
 			continue
 		}
@@ -1286,6 +1289,7 @@ func boxesInsideTableCells(root *box) map[*box]bool {
 		if current == nil {
 			return
 		}
+
 		if insideCell {
 			inside[current] = true
 		}

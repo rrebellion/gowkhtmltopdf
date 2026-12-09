@@ -8,6 +8,8 @@ import (
 	"github.com/rrebellion/gowkhtmltopdf/internal/html"
 )
 
+const percentScale = 100
+
 // bodyLayoutZoom composes document-wide body zoom with the caller's zoom.
 // The engine scales fonts, images, and box lengths together, leaving the
 // resolved styles and the physical page dimensions unchanged.
@@ -20,6 +22,7 @@ func bodyLayoutZoom(root *html.Node, styles map[*html.Node]*ResolvedStyle, zoom 
 		}
 	})
 	bodyStyle := styles[body]
+
 	if bodyStyle == nil || bodyStyle.Zoom <= 0 || bodyStyle.Zoom == 1 {
 		return zoom
 	}
@@ -27,7 +30,10 @@ func bodyLayoutZoom(root *html.Node, styles map[*html.Node]*ResolvedStyle, zoom 
 	return zoomScale(zoom) * bodyStyle.Zoom
 }
 
-func applyZoomProps(style *ResolvedStyle, prop, value string, _ float64, _ *styleContext, _ *ResolvedStyle, _ bool) bool {
+func applyZoomProps(
+	style *ResolvedStyle, prop, value string, _ float64,
+	_ *styleContext, _ *ResolvedStyle, _ bool,
+) bool {
 	if prop != "zoom" {
 		return false
 	}
@@ -40,13 +46,14 @@ func applyZoomProps(style *ResolvedStyle, prop, value string, _ float64, _ *styl
 	}
 
 	var scale float64
+
 	if strings.HasSuffix(value, "%") {
 		parsed, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(value, "%")), 64)
 		if err != nil {
 			return false
 		}
 
-		scale = parsed / 100
+		scale = parsed / percentScale
 	} else {
 		parsed, err := strconv.ParseFloat(value, 64)
 		if err != nil {

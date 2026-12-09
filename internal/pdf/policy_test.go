@@ -599,6 +599,7 @@ func TestPDF17InfoAndOutlineUnicodeUTF16BE(t *testing.T) {
 
 	str14 := buf14.String()
 	wantTitle := "/Title <FEFF0041006E006E00750061006C0020005200650070006F007200740020201400200032003000320036>"
+
 	if !strings.Contains(str14, wantTitle) {
 		t.Errorf("PDF 1.4 title should preserve the full Unicode text as UTF-16BE, got:\n%s", str14)
 	}

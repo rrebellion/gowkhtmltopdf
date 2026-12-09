@@ -293,6 +293,7 @@ func TestHTMLHeader(t *testing.T) {
 	}
 }
 
+//nolint:lll // Keep the compact HTML document as the exact regression input.
 func TestFixedNegativeBottomSigningFooterMatchesPageBottom(t *testing.T) {
 	t.Parallel()
 
@@ -305,12 +306,14 @@ func TestFixedNegativeBottomSigningFooterMatchesPageBottom(t *testing.T) {
 	if len(date) != 3 {
 		t.Fatal("signing footer date not found in PDF")
 	}
-	y, err := strconv.ParseFloat(string(date[2]), 64)
+	baselineY, err := strconv.ParseFloat(string(date[2]), 64)
+
 	if err != nil {
 		t.Fatal(err)
 	}
-	if y < 20 || y > 60 {
-		t.Fatalf("signing footer baseline y=%.2f, want near page bottom (20-60pt)", y)
+
+	if baselineY < 20 || baselineY > 60 {
+		t.Fatalf("signing footer baseline y=%.2f, want near page bottom (20-60pt)", baselineY)
 	}
 }
 

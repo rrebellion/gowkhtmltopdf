@@ -1,4 +1,3 @@
-//nolint:dupl // fixture contracts intentionally keep their measured assertions local
 package fixturetests
 
 import "testing"
@@ -17,6 +16,8 @@ import "testing"
 //	header page 1, #e8eef5 at (28.346, 664.844), 104.500x20.500
 //	rule page 1, #c9d4de, 1pt, (28.346, 685.344) to (132.847, 685.344)
 //	2 pages, A4, 79 text runs, 94 strokes, 4 fills, no images
+//
+//nolint:funlen // Assertions enumerate the structural golden contract for this fixture.
 func TestOutputFixture09MultiSectionDoc(t *testing.T) {
 	committed := readCommittedOps(t, "fixture-09-multi-section-doc.pdf")
 	fresh := freshOps(t, "fixture-09-multi-section-doc.html")
@@ -28,12 +29,52 @@ func TestOutputFixture09MultiSectionDoc(t *testing.T) {
 	tableFill := [3]float64{232.0 / 255, 238.0 / 255, 245.0 / 255}
 	border := [3]float64{201.0 / 255, 212.0 / 255, 222.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Engineering Report - Q3 2024", 28.5, 800.102, 12.8, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "1. Delivered work packages", 28.5, 752.332, 9.6, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "Capacity planning for early 2025 assumes a steady 2,100 engineering hours per quarter and a 4 % overtime ceiling.", 28.346, 204.85, 8, "LiberationSans-Regular", bodyColor)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Engineering Report - Q3 2024",
+		28.5,
+		800.102,
+		12.8,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"1. Delivered work packages",
+		28.5,
+		752.332,
+		9.6,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Capacity planning for early 2025 assumes a steady 2,100 engineering hours per quarter and a 4 % overtime ceiling.",
+		28.346,
+		204.85,
+		8,
+		"LiberationSans-Regular",
+		bodyColor,
+	)
 
 	assertOpsFillRect(t, committed, 1, 28.5, 703.94, 110.32, 15.4, tableFill)
-	assertOpsStrokeSegment(t, committed, 1, 28.5, 688.54, 138.82, 688.54, border, 0.6)
+	assertOpsStrokeSegment(
+		t,
+		committed,
+		1,
+		28.5,
+		688.54,
+		138.82,
+		688.54,
+		border,
+		0.6,
+	)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1 page and 1 mediabox",

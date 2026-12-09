@@ -9,17 +9,14 @@ import (
 // childBottomMarginCanCollapse reports whether the last child's bottom
 // margin can leave this block rather than contributing to its used height.
 func (e *engine) childBottomMarginCanCollapse(node *html.Node, style ResolvedStyle) bool {
-	if style.Display != displayBlock && style.Display != displayListItem {
+	if !isCollapsibleBlockDisplay(style.Display) {
 		return false
 	}
-	if style.PaddingBottom > 0 || style.BorderBottom.Width > 0 ||
-		style.Height >= 0 || style.HeightPercent >= 0 ||
-		style.MinHeight > 0 || style.MinHeightPercent > 0 ||
-		establishesBFC(style) || containsLayout(style) || containsSize(style) ||
-		style.Position == positionAbsolute || style.Position == positionFixed ||
-		style.ColumnCount > 0 || style.ColumnWidth >= 0 {
+
+	if hasBottomMarginCollapseBoundary(style) {
 		return false
 	}
+
 	// A flex/grid item establishes an independent formatting context even
 	// when its own display is block.
 	if node != nil && node.Parent != nil {
@@ -28,7 +25,32 @@ func (e *engine) childBottomMarginCanCollapse(node *html.Node, style ResolvedSty
 			return false
 		}
 	}
+
 	return true
+}
+
+func isCollapsibleBlockDisplay(display string) bool {
+	return display == displayBlock || display == displayListItem
+}
+
+func hasBottomMarginCollapseBoundary(style ResolvedStyle) bool {
+	return hasBottomEdgeBoundary(style) || hasSizeOrFormattingBoundary(style) ||
+		hasPositionOrColumnBoundary(style)
+}
+
+func hasBottomEdgeBoundary(style ResolvedStyle) bool {
+	return style.PaddingBottom > 0 || style.BorderBottom.Width > 0
+}
+
+func hasSizeOrFormattingBoundary(style ResolvedStyle) bool {
+	return style.Height >= 0 || style.HeightPercent >= 0 ||
+		style.MinHeight > 0 || style.MinHeightPercent > 0 ||
+		establishesBFC(style) || containsLayout(style) || containsSize(style)
+}
+
+func hasPositionOrColumnBoundary(style ResolvedStyle) bool {
+	return style.Position == positionAbsolute || style.Position == positionFixed ||
+		style.ColumnCount > 0 || style.ColumnWidth >= 0
 }
 
 // collapsedBlockBottomMargin carries the last in-flow child's margin
@@ -39,25 +61,46 @@ func (e *engine) collapsedBlockBottomMargin(node *html.Node, style ResolvedStyle
 	if e.emptyBlockMarginsCollapse(node, style) {
 		return collapseMargins(e.scalePt(style.MarginTop), margin)
 	}
-	if node == nil || !e.childBottomMarginCanCollapse(node, style) ||
-		marginTrimTrimsBlockEnd(style.MarginTrim) {
+
+	if !canPassChildBottomMargin(e, node, style) {
 		return margin
 	}
-	for idx := len(node.Children) - 1; idx >= 0; idx-- {
-		child := node.Children[idx]
+	child := lastInFlowChild(e, node)
+
+	if child == nil {
+		return margin
+	}
+
+	childStyle := e.stylePtr(child)
+	// Text or an inline run after the last block separates its margin
+	// from the parent's bottom edge.
+	if child.Type != html.ElementNode || childStyle == nil || e.isInlineChild(child) {
+		return margin
+	}
+
+	return collapseMargins(margin, e.collapsedBlockBottomMargin(child, *childStyle))
+}
+
+func lastInFlowChild(e *engine, node *html.Node) *html.Node {
+	children := node.Children
+	for idx := len(children) - 1; idx >= 0; idx-- {
+		child := children[idx]
 		childStyle := e.stylePtr(child)
+
 		if child.Type == html.CommentNode || isSkippableFlowNode(child, childStyle) ||
 			isOutOfFlowNode(child, childStyle) || isFlowFloat(child, childStyle) {
 			continue
 		}
-		// Text or an inline run after the last block separates its margin
-		// from the parent's bottom edge.
-		if child.Type != html.ElementNode || childStyle == nil || e.isInlineChild(child) {
-			return margin
-		}
-		return collapseMargins(margin, e.collapsedBlockBottomMargin(child, *childStyle))
+
+		return child
 	}
-	return margin
+
+	return nil
+}
+
+func canPassChildBottomMargin(e *engine, node *html.Node, style ResolvedStyle) bool {
+	return node != nil && e.childBottomMarginCanCollapse(node, style) &&
+		!marginTrimTrimsBlockEnd(style.MarginTrim)
 }
 
 // emptyBlockMarginsCollapse identifies empty normal-flow blocks whose top
@@ -65,23 +108,31 @@ func (e *engine) collapsedBlockBottomMargin(node *html.Node, style ResolvedStyle
 // formatting-context boundary separates them. Signed-margin chains and
 // nonempty blocks keep their existing margin path.
 func (e *engine) emptyBlockMarginsCollapse(node *html.Node, style ResolvedStyle) bool {
-	if node == nil || style.Display != displayBlock ||
-		style.MarginTop < 0 || style.MarginBottom < 0 ||
-		!e.childBottomMarginCanCollapse(node, style) ||
-		style.Clear != cssDisplayNone || style.PaddingTop > 0 ||
-		style.BorderTop.Width > 0 || marginTrimTrimsBlockStart(style.MarginTrim) ||
-		marginTrimTrimsBlockEnd(style.MarginTrim) {
+	if !isEmptyMarginCollapseCandidate(e, node, style) {
 		return false
 	}
-	for _, child := range node.Children {
+	children := node.Children
+
+	for _, child := range children {
 		if child.Type == html.CommentNode {
 			continue
 		}
+
 		if child.Type != html.TextNode || strings.TrimSpace(child.Text) != "" ||
-			(style.WhiteSpace != "normal" && style.WhiteSpace != cssWhiteSpaceNowrap) {
+			(style.WhiteSpace != initialLetterNormal && style.WhiteSpace != cssWhiteSpaceNowrap) {
 			return false
 		}
 	}
 
 	return true
+}
+
+func isEmptyMarginCollapseCandidate(e *engine, node *html.Node, style ResolvedStyle) bool {
+	return node != nil && style.Display == displayBlock &&
+		style.MarginTop >= 0 && style.MarginBottom >= 0 &&
+		e.childBottomMarginCanCollapse(node, style) &&
+		style.Clear == cssDisplayNone && style.PaddingTop <= 0 &&
+		style.BorderTop.Width <= 0 &&
+		!marginTrimTrimsBlockStart(style.MarginTrim) &&
+		!marginTrimTrimsBlockEnd(style.MarginTrim)
 }

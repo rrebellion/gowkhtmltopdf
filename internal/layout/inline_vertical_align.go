@@ -34,6 +34,7 @@ func (e *engine) alignedInlineTop(item *inlineItem, lineY, lineH, baseline float
 		if item.baseline > 0 && item.baseline < item.h {
 			return baseline - item.baseline
 		}
+
 		return baseline - item.h - e.scalePt(e.effectiveVerticalAlignShift(item.style))
 	}
 }

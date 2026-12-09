@@ -32,8 +32,11 @@ const (
 	htmlThead    = "thead"
 	htmlCaption  = "caption"
 	htmlColgroup = "colgroup"
+	htmlCol      = "col"
 	htmlTfoot    = "tfoot"
 	htmlInput    = "input"
+	htmlDocument = "#document"
+	mediaPrint   = "print"
 )
 
 // CSS keyword constants shared by the layout engine. Kept here so repeated
@@ -136,7 +139,7 @@ func (o Options) validate() error {
 	}
 
 	switch strings.ToLower(strings.TrimSpace(o.Media)) {
-	case "", "print", "screen":
+	case "", mediaPrint, "screen":
 		return nil
 	default:
 		return fmt.Errorf("%w %q is not print or screen", errInvalidMediaValue, o.Media)
@@ -1242,6 +1245,7 @@ func censusOps(ops []Op, width float64) (float64, bool) {
 		if ops[idx].Fixed {
 			continue
 		}
+
 		switch ops[idx].Kind {
 		case OpFillRect, OpStrokeRect, OpImage:
 			if ext := ops[idx].X + ops[idx].W; ext > maxX {
@@ -1622,7 +1626,7 @@ func useBlockForTableDisplay(node *html.Node) bool {
 		}
 
 		switch c.Name {
-		case "tr", htmlTbody, htmlThead, htmlTfoot, htmlColgroup, "col", htmlCaption:
+		case "tr", htmlTbody, htmlThead, htmlTfoot, htmlColgroup, htmlCol, htmlCaption:
 			return false
 		}
 	}
@@ -1663,7 +1667,7 @@ func (e *engine) buildBlock(node *html.Node, style ResolvedStyle, availW, posX, 
 	previousCB, _ := e.setFlowCB(style)
 	// The synthetic document box has an auto height, so setFlowCB drops the
 	// viewport. The html element's containing block is that viewport.
-	if node.Name == "#document" && e.flowCBHeight == nil {
+	if node.Name == htmlDocument && e.flowCBHeight == nil {
 		e.seedInitialContainingBlock()
 	}
 
@@ -1693,6 +1697,7 @@ func (e *engine) buildBlock(node *html.Node, style ResolvedStyle, availW, posX, 
 	resolvedHeightStyle := withAspectRatioHeight(style, contentW, e)
 	boxNode.height = e.applyHeightConstraintsWithCB(&resolvedHeightStyle,
 		e.borderBoxBottom(resolvedHeightStyle, curY), e.containingBlockHeight())
+
 	e.finishAbsCBFrame(absCBFrame)
 	e.paintWidgetControl(node, style, boxNode, widget, chkWidget, posY)
 
@@ -1929,374 +1934,6 @@ func blockFlowChildren(node *html.Node, nativeControl bool) []*html.Node {
 	}
 
 	return children
-}
-
-// applyHeightConstraints enforces the used/min/max-height constraints on the
-// current content height (extracted so buildBlock stays readable).
-// cbH is the containing-block height for % heights: <0 means indefinite (auto).
-func (e *engine) applyHeightConstraints(style ResolvedStyle, curY float64) float64 {
-	return e.applyHeightConstraintsWithCB(&style, curY, -1)
-}
-
-func (e *engine) clampBlockMaxHeight(style *ResolvedStyle, curY, cbH, vChrome float64) float64 {
-	if style.MaxHeightPercent >= 0 && cbH >= 0 && cbH < 1e12 {
-		maxH := cbH * style.MaxHeightPercent / oneHundred
-		if style.BoxSizing != borderBox {
-			maxH += vChrome
-		}
-
-		if curY > maxH {
-			return maxH
-		}
-
-		return curY
-	}
-
-	if style.MaxHeight >= 0 {
-		maxHeight := e.scalePt(style.MaxHeight)
-		if style.BoxSizing != borderBox {
-			maxHeight += vChrome
-		}
-
-		if curY > maxHeight {
-			return maxHeight
-		}
-	}
-
-	return curY
-}
-
-func (e *engine) calcMinHeight(style *ResolvedStyle, cbH, vChrome float64) float64 {
-	if style.MinHeightPercent >= 0 && cbH >= 0 && cbH < 1e12 {
-		minH := cbH * style.MinHeightPercent / oneHundred
-		if style.BoxSizing != borderBox {
-			minH += vChrome
-		}
-
-		if minH < 0 {
-			return 0
-		}
-
-		return minH
-	}
-
-	minHeight := e.scalePt(style.MinHeight)
-	if style.BoxSizing != borderBox {
-		minHeight += vChrome
-	}
-
-	if minHeight < 0 {
-		return 0
-	}
-
-	return minHeight
-}
-
-func (e *engine) clampBlockMinHeight(style *ResolvedStyle, curY, cbH, vChrome float64) float64 {
-	minH := e.calcMinHeight(style, cbH, vChrome)
-	if minH > 0 && curY < minH {
-		return minH
-	}
-
-	return curY
-}
-
-// borderBoxBottom adds a box's auto bottom chrome (padding-bottom and
-// border-bottom) to a content-flow bottom. Every formatting context calls it
-// so an auto-height bordered box is the same height whether it is a block,
-// flex container, multicol container, grid, table, or measured cell. The
-// border-image device width is used when the border paints as an image.
-func (e *engine) borderBoxBottom(style ResolvedStyle, contentBottom float64) float64 {
-	boxStyle := &style
-	contentBottom += e.scalePt(boxStyle.PaddingBottom)
-	contentBottom += e.scalePt(borderLayoutWidth(boxStyle, boxStyle.BorderBottom))
-
-	return contentBottom
-}
-
-// applyHeightConstraintsWithCB is the definite-CB form for min/max percent.
-func (e *engine) applyHeightConstraintsWithCB(style *ResolvedStyle, curY float64, cbH float64) float64 {
-	if h, ok := resolveUsedHeight(style, cbH, e); ok {
-		if style.HeightPercent >= 0 {
-			curY = h
-		} else if curY < h {
-			curY = h
-		}
-	}
-
-	vChrome := 0.0
-	if style.BoxSizing != borderBox {
-		vChrome = style.verticalChrome(e)
-	}
-
-	curY = e.clampBlockMaxHeight(style, curY, cbH, vChrome)
-
-	return e.clampBlockMinHeight(style, curY, cbH, vChrome)
-}
-
-// clampBlockMinMax applies the min/max-width constraints to w.
-func clampBlockMinMax(eng *engine, style *ResolvedStyle, availW, width float64) float64 {
-	width = clampBlockMaxWidth(eng, style, availW, width)
-
-	return clampBlockMinWidth(eng, style, availW, width)
-}
-
-func clampBlockMinWidth(eng *engine, style *ResolvedStyle, availW, width float64) float64 {
-	hChrome := 0.0
-	if style.BoxSizing != borderBox {
-		hChrome = style.horizontalChrome(eng)
-	}
-
-	if style.MinWidthPercent >= 0 && availW > 0 && availW < 1e12 {
-		minW := availW * style.MinWidthPercent / oneHundred
-
-		if style.BoxSizing != borderBox {
-			minW += hChrome
-		}
-
-		if width < minW {
-			return minW
-		}
-
-		return width
-	}
-
-	if style.MinWidth > 0 {
-		minW := eng.scalePt(style.MinWidth)
-		if style.BoxSizing != borderBox {
-			minW += hChrome
-		}
-
-		if width < minW {
-			return minW
-		}
-	}
-
-	return width
-}
-
-func clampBlockMaxWidth(eng *engine, style *ResolvedStyle, availW, width float64) float64 {
-	hChrome := 0.0
-	if style.BoxSizing != borderBox {
-		hChrome = style.horizontalChrome(eng)
-	}
-
-	if style.MaxWidthPercent >= 0 && availW > 0 && availW < 1e12 {
-		maxW := availW * style.MaxWidthPercent / oneHundred
-
-		if style.BoxSizing != borderBox {
-			maxW += hChrome
-		}
-
-		if width > maxW {
-			return maxW
-		}
-
-		return width
-	}
-
-	if style.MaxWidth >= 0 {
-		maxW := eng.scalePt(style.MaxWidth)
-		if style.BoxSizing != borderBox {
-			maxW += hChrome
-		}
-
-		if width > maxW {
-			return maxW
-		}
-	}
-
-	return width
-}
-
-// resolveUsedHeight returns a definite border-box height when the style has a
-// usable height. HeightPercent requires a definite containing-block height
-// (cbH >= 0); otherwise the percentage is treated as auto (cyclic honesty).
-func resolveUsedHeight(sty *ResolvedStyle, cbH float64, engN *engine) (float64, bool) {
-	if sty.HeightPercent >= 0 {
-		if cbH < 0 {
-			return 0, false
-		}
-
-		height := cbH * sty.HeightPercent / oneHundred
-		if sty.BoxSizing != borderBox {
-			height += sty.verticalChrome(engN)
-		}
-
-		return height, true
-	}
-
-	if sty.Height < 0 {
-		return 0, false
-	}
-
-	height := engN.scalePt(sty.Height)
-	if sty.BoxSizing != borderBox {
-		height += sty.verticalChrome(engN)
-	}
-
-	return height, true
-}
-
-// buildOutOfFlow places absolute (viewportFixed=false) or fixed
-// (viewportFixed=true) boxes. Fixed under a transformed ancestor is absolute
-// (caller passes viewportFixed=false). Fixed ops are marked by build().
-func (e *engine) buildOutOfFlow(node *html.Node, sty ResolvedStyle, availW, x, y float64, viewportFixed bool) *box {
-	cbX, cbY, cbW := x, y, availW
-	if viewportFixed {
-		cbX, cbY = 0, 0
-
-		cbW = e.opts.Width
-		if cbW <= 0 {
-			cbW = availW
-		}
-	}
-
-	start := len(e.ops)
-
-	buildW := e.absoluteBuildWidth(node, sty, cbW)
-
-	cbHeight := -1.0
-	if data, ok := e.absCBData[node]; ok {
-		cbHeight = data.height
-	}
-	previousCB := e.flowCBHeight
-	if cbHeight >= 0 {
-		e.flowCBHeight = &cbHeight
-	}
-	defer func() { e.flowCBHeight = previousCB }()
-
-	var boxNode *box
-	switch node.Name {
-	case cssTagImg:
-		boxNode = e.buildImage(node, sty, cbX, cbY, true)
-	case cssTagSVG:
-		boxNode = e.buildSVGInWidth(node, sty, buildW, cbX, cbY)
-	case "hr":
-		boxNode = e.buildHR(node, sty, buildW, cbX, cbY)
-	default:
-		boxNode = e.buildInFlowDisplay(node, sty, buildW, cbX, cbY)
-	}
-	if boxNode == nil {
-		return nil
-	}
-
-	boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
-
-	absX := cbX
-	if sty.LeftAuto && sty.RightAuto {
-		if data, ok := e.absCBData[node]; ok {
-			absX = data.staticX + e.scalePt(sty.MarginLeft)
-		}
-	} else if !sty.LeftAuto {
-		absX = cbX + e.scalePt(sty.Left)
-	} else if !sty.RightAuto {
-		absX = cbX + cbW - boxNode.w - e.scalePt(sty.Right)
-	}
-
-	cbH := cbHeight
-	absY := e.resolveAbsY(sty, boxNode, cbY, viewportFixed, cbH)
-	if sty.TopAuto && sty.BottomAuto {
-		if data, ok := e.absCBData[node]; ok {
-			absY = data.staticY + e.scalePt(sty.MarginTop)
-		}
-	}
-
-	dx, dy := absX-boxNode.x, absY-boxNode.y
-	boxNode.x, boxNode.y = absX, absY
-	e.shiftBoxOps(boxNode, dx, dy)
-
-	return boxNode
-}
-
-func (e *engine) fixedViewportHeight(node *html.Node) float64 {
-	for current := node; current != nil; current = current.Parent {
-		if current.Name != htmlRootName && current.Name != "body" {
-			continue
-		}
-
-		style := e.stylePtr(current)
-		if style != nil && style.Height >= 0 {
-			return e.scalePt(style.Height + style.verticalChrome(e))
-		}
-	}
-
-	return 0
-}
-
-// absoluteBuildWidth is the width available while building an abspos/fixed box.
-// Specified width uses the containing block as the build ceiling. When left and
-// right are both set, width fills the remaining space. Otherwise width is
-// shrink-to-fit capped by the remaining CB space (CSS 2.1 §10.3.7).
-func (e *engine) absoluteBuildWidth(node *html.Node, sty ResolvedStyle, cbW float64) float64 {
-	if sty.Width >= 0 || sty.WidthPercent >= 0 {
-		return cbW
-	}
-
-	if !sty.LeftAuto && !sty.RightAuto {
-		buildW := cbW - e.scalePt(sty.Left+sty.Right)
-		if buildW < 0 {
-			return 0
-		}
-
-		return buildW
-	}
-
-	avail := cbW
-	if !sty.LeftAuto {
-		avail -= e.scalePt(sty.Left)
-	}
-
-	if !sty.RightAuto {
-		avail -= e.scalePt(sty.Right)
-	}
-
-	if avail < 0 {
-		avail = 0
-	}
-
-	return e.floatIntrinsicAvail(node, sty, avail)
-}
-
-// resolveAbsY places the out-of-flow box vertically: top wins, then bottom
-// (fixed resolves against the viewport bottom; absolute uses the containing
-// block's bottom when its deferred height is known).
-//
-//nolint:wsl // ordered absolute-positioning cases mirror CSS precedence
-func (e *engine) resolveAbsY(sty ResolvedStyle, boxNode *box, cbY float64, viewportFixed bool, cbH float64) float64 {
-	if viewportFixed {
-		cbH = e.opts.Height
-		if pageH := e.fixedViewportHeight(boxNode.node); pageH > 0 {
-			cbH = pageH
-		}
-	}
-
-	if !sty.TopAuto {
-		top := e.scalePt(sty.Top)
-		if sty.TopPercentSet || (!sty.TopPercentSet && sty.TopPercent > 0) {
-			top = cbH * sty.TopPercent / oneHundred
-		}
-
-		return cbY + top
-	}
-
-	if sty.BottomAuto {
-		return cbY
-	}
-
-	bottom := e.scalePt(sty.Bottom)
-	if sty.BottomPercentSet || (!sty.BottomPercentSet && sty.BottomPercent > 0) {
-		bottom = cbH * sty.BottomPercent / oneHundred
-	}
-
-	if viewportFixed {
-		return cbH - boxNode.height - bottom
-	}
-	if cbH >= 0 {
-		return cbY + cbH - boxNode.height - bottom
-	}
-
-	return cbY + bottom
 }
 
 // buildInFlowDisplay builds flex/grid/multicol/table/block ignoring position.

@@ -11,6 +11,8 @@ import "testing"
 //	nested item "IT landscape inventory (owners, SLAs, sunset dates)." #222222 at (70.346, 714.663), 9.5pt regular
 //	ordered marker "1." #222222 at (37.507, 601.502), 10pt regular
 //	1 page, A4, 50 text runs, no strokes, no fills, no images
+//
+//nolint:funlen // Assertions enumerate this fixture's measured output contract.
 func TestOutputFixture12Lists(t *testing.T) {
 	committed := readCommittedOps(t, "fixture-12-lists.pdf")
 	fresh := freshOps(t, "fixture-12-lists.html")
@@ -20,9 +22,39 @@ func TestOutputFixture12Lists(t *testing.T) {
 	headingBlue := [3]float64{26.0 / 255, 61.0 / 255, 109.0 / 255}
 	bodyColor := [3]float64{34.0 / 255, 34.0 / 255, 34.0 / 255}
 
-	assertOpsTextRun(t, committed, 1, "Project Kickoff Checklist - Merger Integration", 28.346, 803.926, 12, "LiberationSans-Bold", headingBlue)
-	assertOpsTextRun(t, committed, 1, "IT landscape inventory (owners, SLAs, sunset dates).", 61.946, 740.999, 7.6, "LiberationSans-Regular", bodyColor)
-	assertOpsTextRun(t, committed, 1, "1.", 35.675, 654.63, 8, "LiberationSans-Regular", bodyColor)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"Project Kickoff Checklist - Merger Integration",
+		28.346,
+		803.926,
+		12,
+		"LiberationSans-Bold",
+		headingBlue,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"IT landscape inventory (owners, SLAs, sunset dates).",
+		61.946,
+		740.999,
+		7.6,
+		"LiberationSans-Regular",
+		bodyColor,
+	)
+	assertOpsTextRun(
+		t,
+		committed,
+		1,
+		"1.",
+		35.675,
+		654.63,
+		8,
+		"LiberationSans-Regular",
+		bodyColor,
+	)
 
 	if committed.Pages != 1 || len(committed.MediaBoxes) != 1 {
 		t.Errorf("pages = %d, mediaboxes = %d, want 1 page and 1 mediabox",

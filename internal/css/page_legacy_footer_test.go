@@ -39,9 +39,11 @@ func TestParseLegacyPageFooterUsesPagePositioning(t *testing.T) {
 			if decl.Value != value {
 				t.Errorf("%s = %q, want %q", decl.Prop, decl.Value, value)
 			}
+
 			delete(want, decl.Prop)
 		}
 	}
+
 	if len(want) != 0 {
 		t.Errorf("missing footer declarations: %v; got %+v", want, rule.Decls)
 	}

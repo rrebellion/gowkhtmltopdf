@@ -145,9 +145,11 @@ func TestFontFaceWOFF2Embed(t *testing.T) {
 
 	cmd, dir := newCommand(t, fontFaceHTML("Custom.woff2"), filepath.Join(t.TempDir(), "out.pdf"))
 	woff2, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fonts", "LiberationSans-Regular.woff2"))
+
 	if err != nil {
 		t.Fatalf("read WOFF2 fixture: %v", err)
 	}
+
 	if err := os.WriteFile(filepath.Join(dir, "Custom.woff2"), woff2, 0o600); err != nil {
 		t.Fatalf("write woff2: %v", err)
 	}

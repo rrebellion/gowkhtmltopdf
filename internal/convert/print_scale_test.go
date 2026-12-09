@@ -5,7 +5,7 @@ import "testing"
 func TestPrintLayoutZoom(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		zoom   float64
 		shrink bool
@@ -17,9 +17,12 @@ func TestPrintLayoutZoom(t *testing.T) {
 		{"disabled", 1.5, false, 1.5},
 		{"disabled-default", 0, false, 0},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := printLayoutZoom(tc.zoom, tc.shrink); got != tc.want {
-				t.Fatalf("printLayoutZoom(%g, %t) = %g, want %g", tc.zoom, tc.shrink, got, tc.want)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := printLayoutZoom(testCase.zoom, testCase.shrink); got != testCase.want {
+				t.Fatalf("printLayoutZoom(%g, %t) = %g, want %g",
+					testCase.zoom, testCase.shrink, got, testCase.want)
 			}
 		})
 	}

@@ -12,6 +12,7 @@ import (
 
 var footerLineRE = regexp.MustCompile(`(?m)([-\d.]+) ([-\d.]+) m\n([-\d.]+) ([-\d.]+) l\nS`)
 
+//nolint:cyclop // One regression check reads line geometry and text from a single PDF pass.
 func TestSigningFooterPDFAlignment(t *testing.T) {
 	t.Parallel()
 
@@ -20,43 +21,55 @@ func TestSigningFooterPDFAlignment(t *testing.T) {
 
 	textRE := regexp.MustCompile(`(?m)([-\d.]+) ([-\d.]+) Td\n0 Tc\n\(TESTTOKEN[^)]*\) Tj`)
 	var foundLine, foundText bool
+
 	var dividerX, dividerBottom, dividerTop, tokenBaseline float64
-	for _, match := range pdfContentStreams(pdfBytes) {
+	streams := pdfContentStreams(pdfBytes)
+
+	for _, match := range streams {
 		if m := footerLineRE.FindStringSubmatch(match); len(m) == 5 {
-			x1, _ := strconv.ParseFloat(m[1], 64)
+			lineX1, _ := strconv.ParseFloat(m[1], 64)
 			y1, _ := strconv.ParseFloat(m[2], 64)
-			x2, _ := strconv.ParseFloat(m[3], 64)
+			lineX2, _ := strconv.ParseFloat(m[3], 64)
 			y2, _ := strconv.ParseFloat(m[4], 64)
-			if x1 == x2 && y1 != y2 {
-				dividerX, dividerBottom, dividerTop, foundLine = x1, min(y1, y2), max(y1, y2), true
+
+			if lineX1 == lineX2 && y1 != y2 {
+				dividerX, dividerBottom, dividerTop, foundLine = lineX1, min(y1, y2), max(y1, y2), true
 			}
 		}
+
 		if m := textRE.FindStringSubmatch(match); len(m) == 3 {
 			tokenBaseline, _ = strconv.ParseFloat(m[2], 64)
 			foundText = true
 		}
 	}
+
 	if !foundLine || !foundText {
 		t.Fatalf("footer operators not found: divider=%v text=%v", foundLine, foundText)
 	}
+
 	baselineGap := tokenBaseline - dividerBottom
 	t.Logf("PDF divider x=%.2fpt y=[%.2f, %.2f], token baseline=%.2f gap=%.2fpt",
 		dividerX, dividerBottom, dividerTop, tokenBaseline, baselineGap)
+
 	if dividerBottom < 0 || dividerTop > 841.89 || tokenBaseline < 0 || tokenBaseline > 841.89 {
 		t.Fatalf("fixed footer is outside the A4 page: divider y=[%.2f, %.2f], token baseline=%.2f",
 			dividerBottom, dividerTop, tokenBaseline)
 	}
+
 	if delta := dividerX - 508.03; delta < -2 || delta > 2 {
 		t.Errorf("divider X = %.2fpt, want reference near 508.03pt", dividerX)
 	}
+
 	if delta := baselineGap - 5.4; delta < -1.2 || delta > 1.2 {
 		t.Errorf("token baseline gap = %.2fpt, want reference near 5.4pt", baselineGap)
 	}
+
 	if dividerHeight := dividerTop - dividerBottom; dividerHeight < 19.2 || dividerHeight > 21.6 {
 		t.Errorf("divider height = %.2fpt, want reference near 20.4pt", dividerHeight)
 	}
 }
 
+//nolint:lll // HTML is embedded as a raw string so the test uses the exact fixture markup.
 func signingFooterHTML() string {
 	return `<html><head><style>
 body{width:210mm;height:297mm;margin:0}
@@ -90,19 +103,25 @@ tr{border-bottom:1px solid #2f67bb}
 func pdfContentStreams(data []byte) []string {
 	var streams []string
 	streamRE := regexp.MustCompile(`(?s)(<<.*?>>)\s*stream\r?\n(.*?)\r?\nendstream`)
-	for _, match := range streamRE.FindAllSubmatch(data, -1) {
+	matches := streamRE.FindAllSubmatch(data, -1)
+
+	for _, match := range matches {
 		if !bytes.Contains(match[1], []byte("FlateDecode")) {
 			continue
 		}
 		reader, err := zlib.NewReader(bytes.NewReader(match[2]))
+
 		if err != nil {
 			continue
 		}
+
 		content, err := io.ReadAll(reader)
 		_ = reader.Close()
+
 		if err == nil && strings.Contains(string(content), "BT") {
 			streams = append(streams, string(content))
 		}
 	}
+
 	return streams
 }

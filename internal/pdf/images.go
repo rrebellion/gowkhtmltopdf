@@ -76,7 +76,8 @@ func jpegLengthMarkers(buf byte) bool {
 
 // isJPEG reports whether data looks like a JPEG stream.
 func isJPEG(data []byte) bool {
-	return len(data) > 4 && data[0] == 0xFF && data[1] == 0xD8 && data[len(data)-2] == 0xFF && data[len(data)-1] == 0xD9
+	return len(data) > 4 && data[0] == 0xFF && data[1] == 0xD8 &&
+		data[len(data)-2] == 0xFF && data[len(data)-1] == 0xD9
 }
 
 // isSOFMarker reports whether marker byte is a start-of-frame marker that
@@ -520,11 +521,13 @@ func straightImageRGB(red, green, blue, alpha uint32) (uint32, uint32, uint32) {
 	if alpha == 0 {
 		return 0, 0, 0
 	}
+
 	if alpha != maxUint16Val {
 		red = red * maxUint16Val / alpha
 		green = green * maxUint16Val / alpha
 		blue = blue * maxUint16Val / alpha
 	}
+
 	return red, green, blue
 }
 

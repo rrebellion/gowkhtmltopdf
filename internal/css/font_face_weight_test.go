@@ -19,20 +19,20 @@ func TestFontFaceParsesWeightDescriptor(t *testing.T) {
 		{name: "unsupported range", descriptor: "500 700", wantSet: false},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			sheet := mustSheet(t, `@font-face { font-family: Example; src: url(example.woff2); `+
-				`font-weight: `+tt.descriptor+`; }`)
+				`font-weight: `+testCase.descriptor+`; }`)
 			if len(sheet.FontFaces) != 1 {
 				t.Fatalf("got %d font faces, want 1", len(sheet.FontFaces))
 			}
 
 			face := sheet.FontFaces[0]
-			if face.Weight != tt.want || face.WeightSet != tt.wantSet {
+			if face.Weight != testCase.want || face.WeightSet != testCase.wantSet {
 				t.Errorf("font-face weight = %d (set %v), want %d (set %v)",
-					face.Weight, face.WeightSet, tt.want, tt.wantSet)
+					face.Weight, face.WeightSet, testCase.want, testCase.wantSet)
 			}
 		})
 	}

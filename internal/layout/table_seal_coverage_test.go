@@ -5,7 +5,7 @@ import "testing"
 func TestFullWidthSealCoverage(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name string
 		ops  []Op
 		want bool
@@ -50,10 +50,12 @@ func TestFullWidthSealCoverage(t *testing.T) {
 			ops:  []Op{{Kind: OpLine, X: 0, Y: 102, W: 500}},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			res := &Result{Ops: tc.ops}
-			if got := hasFullWidthSeal(res, 100, 0, 500); got != tc.want {
-				t.Fatalf("full-width coverage = %v, want %v", got, tc.want)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := &Result{Ops: testCase.ops}
+			if got := hasFullWidthSeal(res, 100, 0, 500); got != testCase.want {
+				t.Fatalf("full-width coverage = %v, want %v", got, testCase.want)
 			}
 		})
 	}

@@ -11,6 +11,8 @@ import (
 // is the current position when flow is exactly at a page edge. Padding and
 // borders have already advanced y and must not be discarded with the margin.
 // Later page edges are handled by the paint-time pagination passes.
+//
+//nolint:cyclop // Print start margin resolves root, first-child, and padding interactions in order.
 func (e *engine) initialPrintMargin(node *html.Node, style ResolvedStyle, y, margin float64) float64 {
 	if e.opts.Media != "print" || e.opts.Height <= 0 || e.noEmit ||
 		style.MarginBreak == marginBreakKeep || margin <= 0 || math.Abs(y) > layoutEpsilon {
@@ -25,6 +27,7 @@ func (e *engine) initialPrintMargin(node *html.Node, style ResolvedStyle, y, mar
 		case displayTableCell, displayFlex, displayInlineFlex, displayGrid, displayInlineGrid, "inline-block":
 			return margin
 		}
+
 		if parentStyle.Position == positionAbsolute || parentStyle.Position == positionFixed ||
 			(parentStyle.Float != "" && parentStyle.Float != cssDisplayNone) {
 			return margin
