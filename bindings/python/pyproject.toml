@@ -52,6 +52,7 @@ gowkhtmltopdf = ["libgowkhtmltopdf.*", "py.typed"]
 # extension), so one CPython build per platform is enough for requires-python
 # >=3.8. Building cp38..cp313 would only overwrite the same tag repeatedly.
 build = "cp311-*"
+skip = ["*-musllinux_*"]
 
 [tool.cibuildwheel.linux]
 # Per-job CIBW_ARCHS_LINUX in the workflow selects x86_64 or aarch64.

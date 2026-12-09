@@ -120,9 +120,20 @@ jobs:
           - os: windows-latest
     env:
       CIBW_TEST_COMMAND: >-
-        python -c "import gowkhtmltopdf as g; assert g.abi_version() == 1;
-        assert g.library_version_string() == g.__version__;
-        assert g.convert_html_to_pdf(b'<h1>Release check</h1>').startswith(b'%PDF-')"
+        python -u -c "import gowkhtmltopdf as g;
+        print('import ok', flush=True);
+        print('calling abi_version', flush=True);
+        abi = g.abi_version();
+        print(f'abi_version={abi}', flush=True);
+        assert abi == 1;
+        print('calling library_version_string', flush=True);
+        version = g.library_version_string();
+        print(f'library_version={version}', flush=True);
+        assert version == g.__version__;
+        print('calling convert_html_to_pdf', flush=True);
+        pdf = g.convert_html_to_pdf(b'<h1>Release check</h1>');
+        print(f'pdf_bytes={len(pdf)}', flush=True);
+        assert pdf.startswith(b'%PDF-')"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
