@@ -48,6 +48,7 @@ try {
     const page = await browser.newPage()
     page.setDefaultTimeout(conversionTimeout)
     await page.setViewport({ width: 1440, height: 900 })
+    await page.evaluateOnNewDocument(() => window.localStorage.setItem('gowk-theme', 'light'))
     // Block third-party fonts without Puppeteer request interception. Interception
     // buffers every response through CDP and can stall the ~29MB WASM download
     // on a cold CI cache for longer than the conversion timeout.
@@ -269,32 +270,38 @@ try {
         if (mode === 'png') assert.equal(await page.$eval('#live-demo-padding', (input) => input.value), '20', 'image padding should default to 20 pixels')
 
         if (mode === 'png') {
-          await page.click('#live-demo-padding')
-          await page.keyboard.down('Control')
-          await page.keyboard.press('A')
-          await page.keyboard.up('Control')
-          await page.keyboard.type('12')
+          await page.$eval('#live-demo-padding', (input, value) => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+            setter.call(input, value)
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+            input.dispatchEvent(new Event('change', { bubbles: true }))
+          }, '12')
+          assert.equal(await page.$eval('#live-demo-padding', (input) => input.value), '12', 'the PNG padding input should update before conversion')
           await page.click('[data-testid="convert"]')
           try {
             await page.waitForFunction((dimensions) => {
               const image = document.querySelector('.live-demo-image-preview')
-              return image?.naturalWidth === dimensions.width - 16 && image?.naturalHeight === dimensions.height - 16
+              const error = document.querySelector('.live-demo-error')
+              return error || (image?.naturalWidth === dimensions.width - 16 && image?.naturalHeight === dimensions.height - 16)
             }, { timeout: conversionTimeout }, result)
           } catch (paddingWaitError) {
-            const state = await page.$eval('.live-demo-panel', (element) => element.innerText)
+            const state = await page.$eval('.live-demo-preview-panel', (element) => element.innerText)
             const dimensions = await page.$eval('.live-demo-image-preview', (image) => ({ width: image.naturalWidth, height: image.naturalHeight })).catch(() => null)
             const value = await page.$eval('#live-demo-padding', (input) => input.value).catch(() => '')
             throw new Error(`padded PNG conversion timed out. input=${value} dimensions=${JSON.stringify(dimensions)} state=${state}`, { cause: paddingWaitError })
           }
+          const paddingError = await page.$eval('.live-demo-error', (element) => element.textContent).catch(() => '')
+          assert.equal(paddingError, '', `padded PNG conversion failed: ${paddingError}`)
           const padded = await page.$eval('.live-demo-image-preview', (image) => ({ width: image.naturalWidth, height: image.naturalHeight }))
           assert.equal(padded.width, result.width - 16, 'changing padding from 20px to 12px should remove 8 pixels from both horizontal edges')
           assert.equal(padded.height, result.height - 16, 'changing padding from 20px to 12px should remove 8 pixels from both vertical edges')
 
-          await page.click('#live-demo-padding')
-          await page.keyboard.down('Control')
-          await page.keyboard.press('A')
-          await page.keyboard.up('Control')
-          await page.keyboard.type('0')
+          await page.$eval('#live-demo-padding', (input, value) => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+            setter.call(input, value)
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+            input.dispatchEvent(new Event('change', { bubbles: true }))
+          }, '0')
         }
       }
 
@@ -330,7 +337,16 @@ try {
       }))
       await page.mouse.move(viewportBounds.left + viewportBounds.width / 2, viewportBounds.top + viewportBounds.height / 2)
       await page.mouse.wheel({ deltaY: 240 })
-      await delay(100)
+      if (mode === 'pdf') {
+        try {
+          await page.waitForFunction((selector, previousTop, previousLeft) => {
+            const element = document.querySelector(selector)
+            return element && (element.scrollTop > previousTop || element.scrollLeft !== previousLeft)
+          }, { timeout: 3000 }, viewportSelector, scrollBeforeWheel.top, scrollBeforeWheel.left)
+        } catch (error) {
+          if (error.name !== 'TimeoutError') throw error
+        }
+      }
       const scrollAfterWheel = await page.$eval(viewportSelector, (element) => ({
         top: element.scrollTop,
         left: element.scrollLeft,
@@ -369,11 +385,12 @@ try {
 
     await page.screenshot({ path: '/tmp/gowkhtmltopdf-live-demo.png', fullPage: true })
 
-    await page.click('#live-demo-html')
-    await page.keyboard.down('Control')
-    await page.keyboard.press('A')
-    await page.keyboard.up('Control')
-    await page.keyboard.press('Backspace')
+    await page.$eval('#live-demo-html', (textarea) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
+      setter.call(textarea, '')
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      textarea.dispatchEvent(new Event('change', { bubbles: true }))
+    })
     await page.click('[data-testid="convert"]')
     await page.waitForSelector('.live-demo-error')
     assert.match(await page.$eval('.live-demo-error', (element) => element.textContent), /Enter some HTML/)
