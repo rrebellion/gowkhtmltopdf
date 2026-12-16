@@ -113,7 +113,8 @@ class BindingTest(unittest.TestCase):
         self.assertTrue(png_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_version_and_abi_reported(self):
-        self.assertEqual(gowkhtmltopdf.__version__, "0.3.0")
+        expected_version = (_REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        self.assertEqual(gowkhtmltopdf.__version__, expected_version)
         self.assertEqual(gowkhtmltopdf.library_version, "0.12.7-dev")
         self.assertEqual(gowkhtmltopdf.abi_version(), 1)
         reported = gowkhtmltopdf.library_version_string()

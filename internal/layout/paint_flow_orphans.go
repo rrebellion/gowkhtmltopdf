@@ -56,12 +56,9 @@ func orphansWidowsBox(res *Result, boxNode *box, contentH float64) bool {
 // enforceOrphansWidows applies CSS Fragmentation Rule 3 (orphans/widows) to a
 // leaf block that straddles a page boundary. Returns whether it moved.
 func enforceOrphansWidows(res *Result, boxNode *box, lines []float64, contentH float64) bool {
-	if boxNode.node != nil {
-		if cls, ok := boxNode.node.Attrs["class"]; ok && cls == "dom-foot" {
-			return false
-		}
+	if boxNode.node != nil && boxNode.node.Attrs["class"] == "dom-foot" {
+		return false
 	}
-	orphans, widows := resolveOrphansWidows(boxNode)
 
 	layoutOut := int(boxNode.y / contentH)
 	hIdx := int((boxNode.y + boxNode.height) / contentH)
@@ -78,6 +75,54 @@ func enforceOrphansWidows(res *Result, boxNode *box, lines []float64, contentH f
 	if before == 0 || after == 0 {
 		return orphansWidowsHeuristic(res, boxNode, contentH)
 	}
+
+	return moveForOrphansWidows(res, boxNode, before, after, contentH)
+}
+
+// keepBlockBeforeLineSnap tests the split that snapping would create, before
+// moving any lines. Moving a block after it has already been split preserves
+// the snap's page-top clearance as an unwanted gap inside the block.
+func keepBlockBeforeLineSnap(res *Result, opIndex int, boundary, contentH float64) bool {
+	op := &res.Ops[opIndex]
+	if op.Kind != OpText && op.Kind != OpBullet {
+		return false
+	}
+
+	path := make([]*box, 0, flexLineItemPathCap)
+	if !snapOpBoxPath(res.root, opIndex, &path) {
+		return false
+	}
+
+	var block *box
+	for _, owner := range path {
+		// Flex lines have separate rules that move siblings as a unit.
+		if isFlexLineContainer(owner) {
+			return false
+		}
+		if owner.kind == boxKindBlock {
+			block = owner
+		}
+	}
+	if block == nil || block.style == nil || block.height <= 0 ||
+		hasNestedFlowChild(block) || block.node != nil && block.node.Attrs["class"] == "dom-foot" {
+		return false
+	}
+
+	// Match the first boundary checked by the normal orphan/widow pass.
+	if float64(int(block.y/contentH)+1)*contentH != boundary || block.y+block.height < boundary {
+		return false
+	}
+	// The snapped line and the ones below it would land on the next page.
+	before, after := countLinesAroundBoundary(countBlockLineYs(res, block), op.Y)
+	if before == 0 || after == 0 {
+		return false
+	}
+
+	return moveForOrphansWidows(res, block, before, after, contentH)
+}
+
+func moveForOrphansWidows(res *Result, boxNode *box, before, after int, contentH float64) bool {
+	orphans, widows := resolveOrphansWidows(boxNode)
 	// Rule 3: legal Class B break only if both sides meet the minima.
 	if before >= orphans && after >= widows {
 		return false
@@ -89,11 +134,13 @@ func enforceOrphansWidows(res *Result, boxNode *box, lines []float64, contentH f
 		return false
 	}
 
+	layoutOut := int(boxNode.y / contentH)
 	remaining := float64(layoutOut+1)*contentH - boxNode.y
 	if !hasRoundedOwnChrome(res, boxNode) && preferSplitOverBlank(remaining, boxNode.height, contentH) {
 		return false
 	}
 
+	hIdx := int((boxNode.y + boxNode.height) / contentH)
 	dy := float64(hIdx)*contentH - boxNode.y
 	if dy <= 1e-6 {
 		return false

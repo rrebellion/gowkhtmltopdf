@@ -369,27 +369,28 @@ func snapCrossingTextOps(ctx context.Context, res *Result, contentH float64) err
 
 		switch paintOp.Kind {
 		case OpText, OpBullet, OpImage, OpLinkURI:
-			opH := opInkHeight(*paintOp)
-
-			page, ok := checkedFlowPageOfY(paintOp.Y, contentH)
-			if !ok {
-				continue
-			}
-
-			boundary := float64(page+1) * contentH
-			// A crossing op inside a page-break-inside:avoid block that the
-			// fixpoint will move wholly to the next page is left for that
-			// shift. Snapping first moves the row text and its chrome while
-			// the block box and frame stay behind; the later whole-block
-			// shift then preserves the Chrome Flex section geometry.
-			if paintOp.Y+opH > boundary+1e-9 && !avoidBoxWillKeepTogether(res, idx, contentH) {
-				snapOpToBoundary(res, idx, paintOp, boundary)
-			}
+			snapOpIfCrossing(res, idx, paintOp, contentH)
 		case OpFillRect, OpStrokeRect, OpLine, OpGridRun, OpUnknown, opKindNoop:
 		}
 	}
 
 	return nil
+}
+
+func snapOpIfCrossing(res *Result, idx int, paintOp *Op, contentH float64) {
+	page, ok := checkedFlowPageOfY(paintOp.Y, contentH)
+	if !ok {
+		return
+	}
+
+	boundary := float64(page+1) * contentH
+
+	// Leave break-inside: avoid blocks for the later whole-block move so
+	// their frame and content reach the next page together.
+	if paintOp.Y+opInkHeight(*paintOp) > boundary+1e-9 && !avoidBoxWillKeepTogether(res, idx, contentH) &&
+		!keepBlockBeforeLineSnap(res, idx, boundary, contentH) {
+		snapOpToBoundary(res, idx, paintOp, boundary)
+	}
 }
 
 // avoidBoxWillKeepTogether reports whether a crossing op sits inside a
