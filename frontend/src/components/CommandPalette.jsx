@@ -374,12 +374,12 @@ export default function CommandPalette() {
     {
       id: 'action-copy-install',
       title: 'Copy Go Install Command',
-      desc: 'go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.0',
+      desc: 'After the tag is published: go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.1',
       category: 'Quick Actions',
-      keywords: 'install go binary cli copy command download build latest v0.3.0',
+      keywords: 'install go binary cli copy command download build latest v0.3.1',
       icon: 'copy',
       action: () => {
-        navigator.clipboard.writeText('go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.0')
+        navigator.clipboard.writeText('go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.1')
         showToast('Install command copied to clipboard!')
       },
     },

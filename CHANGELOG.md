@@ -6,6 +6,15 @@ binaries at build time (see README "Versioning").
 
 ## Unreleased
 
+## 0.3.1 (2026-12-16)
+
+### Fixed
+
+- Preserve line spacing when CSS `orphans` or `widows` rules move a block to
+  the next page. Decide whether to move the whole block before moving an
+  individual line across the page boundary, avoiding an extra gap within
+  the block. This also applies to wrapped list items.
+
 ## 0.3.0 (2026-12-09)
 
 ### Changed

@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -133,6 +134,111 @@ func TestOrphansWidowsLineAwareKeepTogether(t *testing.T) {
 	res2 := &Result{Ops: ops2, root: root2}
 	if orphansWidows(res2, contentH) {
 		t.Fatal("legal 2|3 split with orphans:2 widows:2 must not shift")
+	}
+}
+
+func TestOrphansWidowsPreservesLineSpacingAtPageBreak(t *testing.T) {
+	t.Parallel()
+
+	const contentH = 100.0
+	const lineHeight = 10.0
+
+	for _, testCase := range []struct {
+		name        string
+		firstY      float64
+		lineCount   int
+		padding     float64
+		wantOnFirst int
+	}{
+		{name: "one line would be left behind", firstY: 85, lineCount: 5},
+		{name: "one line would move forward", firstY: 65, lineCount: 4},
+		{name: "legal split", firstY: 75, lineCount: 5, wantOnFirst: 2},
+		{name: "block taller than a page", firstY: 85, lineCount: 5, padding: 60, wantOnFirst: 1},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			ops := make([]Op, testCase.lineCount)
+			for i := range ops {
+				ops[i] = Op{Kind: OpText, Y: testCase.firstY + float64(i)*lineHeight, H: lineHeight, Size: 10, Text: "line"}
+			}
+
+			block := &box{
+				kind: boxKindBlock, y: testCase.firstY - 5, height: float64(testCase.lineCount)*lineHeight + testCase.padding,
+				opStart: 0, opEnd: len(ops) - 1, style: &ResolvedStyle{Orphans: 2, Widows: 2},
+			}
+			res := &Result{Ops: ops, root: block}
+
+			pages, err := paginateOpsForTest(t.Context(), res, contentH)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for lineIdx, page := range pages {
+				wantPage := 1
+				if lineIdx < testCase.wantOnFirst {
+					wantPage = 0
+				}
+
+				if page != wantPage {
+					t.Errorf("line %d is on page %d, want %d", lineIdx+1, page+1, wantPage+1)
+				}
+
+				if lineIdx > 0 && page == pages[lineIdx-1] {
+					gap := res.Ops[lineIdx].Y - res.Ops[lineIdx-1].Y
+					if math.Abs(gap-lineHeight) > 1e-6 {
+						t.Errorf("lines %d and %d are %.3fpt apart on page %d, want %.3fpt",
+							lineIdx, lineIdx+1, gap, page+1, lineHeight)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestOrphansWidowsPreservesWrappedListItemSpacing(t *testing.T) {
+	t.Parallel()
+
+	cssSheet := sheet(t, `
+		body, ul, li { margin: 0; padding: 0 }
+		ul { list-style-type: none }
+		.pad { height: 300pt }
+		li { width: 140pt; font: 10pt/12pt sans-serif; text-align: justify }
+	`)
+	src := `<html><body><div class="pad"></div><ul><li><b>1.</b>&emsp;` +
+		strings.Repeat("These words wrap at the end of each line. ", 4) + `</li></ul></body></html>`
+	res := layoutHTML(t, src, cssSheet)
+	textRange := &box{opStart: 0, opEnd: len(res.Ops) - 1}
+
+	before := countBlockLineYs(res, textRange)
+	if len(before) < 4 {
+		t.Fatalf("expected at least four wrapped lines, got %v", before)
+	}
+
+	// The second line starts on the first page but does not fit there.
+	contentH := before[1] + (before[1]-before[0])/2
+	if err := paginateOps(t.Context(), res, contentH); err != nil {
+		t.Fatal(err)
+	}
+
+	after := countBlockLineYs(res, textRange)
+	if len(after) != len(before) {
+		t.Fatalf("line count changed from %d to %d: %v", len(before), len(after), after)
+	}
+
+	for lineIdx, baseline := range after {
+		if baseline < contentH || baseline >= 2*contentH {
+			t.Errorf("line %d is not on page 2: %.3fpt", lineIdx+1, baseline)
+		}
+
+		if lineIdx == 0 {
+			continue
+		}
+
+		wantGap := before[lineIdx] - before[lineIdx-1]
+		if gap := baseline - after[lineIdx-1]; math.Abs(gap-wantGap) > 1e-6 {
+			t.Errorf("lines %d and %d: gap changed from %.3fpt to %.3fpt", lineIdx, lineIdx+1, wantGap, gap)
+		}
 	}
 }
 

@@ -17,15 +17,15 @@ Related: [CLI reference](cli.md) · [Library API](library-api.md) ·
 
 ## Install with Go
 
-After the `v0.3.0` tag is published, pin it (Go 1.26+). Binaries land on `GOBIN` or
+After the `v0.3.1` tag is published, pin it (Go 1.26+). Binaries land on `GOBIN` or
 `$(go env GOPATH)/bin`:
 
 ```sh
-go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.0
-go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltoimage@v0.3.0
+go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltopdf@v0.3.1
+go install github.com/rrebellion/gowkhtmltopdf/cmd/gowkhtmltoimage@v0.3.1
 gowkhtmltopdf --version
 # Name: gowkhtmltopdf
-# Version: 0.3.0
+# Version: 0.3.1
 ```
 
 ## Install prebuilt binaries
@@ -64,10 +64,10 @@ Check the stamp:
 ```sh
 ./bin/gowkhtmltopdf --version
 # Name: gowkhtmltopdf
-# Version: 0.3.0
+# Version: 0.3.1
 ```
 
-`VERSION` (currently `0.3.0`) is the project release. The library constant
+`VERSION` (currently `0.3.1`) is the project release. The library constant
 `LibraryVersion` (`0.12.7-dev`) is a **wkhtmltopdf settings-surface**
 compatibility id, not the release number. See [library-api.md](library-api.md#versioning).
 
